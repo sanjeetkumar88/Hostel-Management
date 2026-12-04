@@ -11,7 +11,7 @@ vi.mock("@/modules/audit", () => ({
 }));
 
 const ownerCtx: AuthContext = {
-  sessionId: "sess-1",
+  tokenId: "tok-1",
   userId: "user-1",
   organizationId: "org-1",
   role: "owner",
@@ -20,7 +20,7 @@ const ownerCtx: AuthContext = {
 };
 
 const scopedAdminCtx: AuthContext = {
-  sessionId: "sess-2",
+  tokenId: "tok-2",
   userId: "user-2",
   organizationId: "org-1",
   role: "hostel_admin",

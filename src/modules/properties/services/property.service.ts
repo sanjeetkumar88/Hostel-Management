@@ -4,6 +4,7 @@ import type { AuthContext } from "@/shared/auth/session-context";
 import { AuthorizationError, ConflictError, NotFoundError } from "@/shared/errors/app-error";
 import { PropertyRepository, type PropertyRecord } from "../repositories/property.repository";
 import type {
+  CreateBlockInput,
   CreateBuildingInput,
   CreateFloorInput,
   CreatePropertyInput,
@@ -102,6 +103,26 @@ export class PropertyService {
     }
 
     return this.propertyRepo.createFloor({
+      organizationId: ctx.organizationId,
+      propertyId,
+      buildingId: input.buildingId,
+      name: input.name,
+      sortOrder: input.sortOrder,
+    });
+  }
+
+  async addBlock(ctx: AuthContext, propertyId: string, input: CreateBlockInput) {
+    this.assertPropertyAccess(ctx, propertyId);
+    const building = await this.propertyRepo.findBuilding(
+      ctx.organizationId,
+      propertyId,
+      input.buildingId,
+    );
+    if (!building) {
+      throw new NotFoundError("Building not found in this property");
+    }
+
+    return this.propertyRepo.createBlock({
       organizationId: ctx.organizationId,
       propertyId,
       buildingId: input.buildingId,

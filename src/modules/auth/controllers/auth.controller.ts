@@ -1,9 +1,12 @@
+import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import {
-  clearSessionCookie,
+  REFRESH_COOKIE_NAME,
+  clearAuthCookies,
   requireAuth,
-  setSessionCookie,
+  setAuthCookies,
 } from "@/shared/auth/session-context";
+import { AuthenticationError } from "@/shared/errors/app-error";
 import { handleRouteError, okResponse } from "@/shared/response/api-response";
 import { AuthService } from "../services/auth.service";
 import { loginSchema, registerSchema } from "../validators/auth.validator";
@@ -15,9 +18,13 @@ export class AuthController {
     try {
       const body = registerSchema.parse(await req.json());
       const result = await this.authService.registerOwner(body);
-      await setSessionCookie(result.sessionId);
+      await setAuthCookies(result.tokens.accessToken, result.tokens.refreshToken);
       return okResponse(
-        { organizationId: result.organizationId, userId: result.userId },
+        {
+          organizationId: result.organizationId,
+          userId: result.userId,
+          accessToken: result.tokens.accessToken,
+        },
         "Organization registered successfully",
         201,
       );
@@ -29,8 +36,8 @@ export class AuthController {
   login = async (req: NextRequest) => {
     try {
       const body = loginSchema.parse(await req.json());
-      const { sessionId, context } = await this.authService.login(body);
-      await setSessionCookie(sessionId);
+      const { tokens, context } = await this.authService.login(body);
+      await setAuthCookies(tokens.accessToken, tokens.refreshToken);
       return okResponse(
         {
           userId: context.userId,
@@ -38,8 +45,33 @@ export class AuthController {
           role: context.role,
           propertyScopeType: context.propertyScopeType,
           propertyIds: context.propertyIds,
+          accessToken: tokens.accessToken,
         },
         "Logged in successfully",
+      );
+    } catch (error) {
+      return handleRouteError(error);
+    }
+  };
+
+  refresh = async () => {
+    try {
+      const cookieStore = await cookies();
+      const refreshToken = cookieStore.get(REFRESH_COOKIE_NAME)?.value;
+      if (!refreshToken) {
+        throw new AuthenticationError("Refresh token missing");
+      }
+
+      const { tokens, context } = await this.authService.refresh(refreshToken);
+      await setAuthCookies(tokens.accessToken, tokens.refreshToken);
+      return okResponse(
+        {
+          userId: context.userId,
+          organizationId: context.organizationId,
+          role: context.role,
+          accessToken: tokens.accessToken,
+        },
+        "Token refreshed successfully",
       );
     } catch (error) {
       return handleRouteError(error);
@@ -49,8 +81,10 @@ export class AuthController {
   logout = async () => {
     try {
       const ctx = await requireAuth();
-      await this.authService.logout(ctx);
-      await clearSessionCookie();
+      const cookieStore = await cookies();
+      const refreshToken = cookieStore.get(REFRESH_COOKIE_NAME)?.value;
+      await this.authService.logout(ctx, refreshToken);
+      await clearAuthCookies();
       return okResponse(null, "Logged out successfully");
     } catch (error) {
       return handleRouteError(error);

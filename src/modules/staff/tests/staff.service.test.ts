@@ -19,7 +19,7 @@ vi.mock("@/modules/auth", () => ({
 }));
 
 const ownerCtx: AuthContext = {
-  sessionId: "sess-1",
+  tokenId: "tok-1",
   userId: "owner-1",
   organizationId: "org-1",
   role: "owner",

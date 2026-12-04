@@ -6,6 +6,7 @@ import {
   boolean,
   timestamp,
   integer,
+  numeric,
   jsonb,
   uniqueIndex,
   index,
@@ -119,6 +120,103 @@ export const floors = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("idx_floors_org_prop_bldg").on(table.organizationId, table.propertyId, table.buildingId)],
+);
+
+export const blocks = pgTable(
+  "blocks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id),
+    buildingId: uuid("building_id")
+      .notNull()
+      .references(() => buildings.id),
+    name: varchar("name", { length: 120 }).notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_blocks_org_prop_bldg").on(table.organizationId, table.propertyId, table.buildingId)],
+);
+
+export const roomTypes = pgTable(
+  "room_types",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id),
+    name: varchar("name", { length: 100 }).notNull(),
+    defaultCapacity: integer("default_capacity").notNull(),
+    baseMonthlyRate: numeric("base_monthly_rate", { precision: 12, scale: 2 }).notNull(),
+    currency: varchar("currency", { length: 3 }).notNull().default("INR"),
+    amenities: jsonb("amenities").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("uq_room_types_prop_name").on(table.propertyId, table.name)],
+);
+
+export const rooms = pgTable(
+  "rooms",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id),
+    floorId: uuid("floor_id")
+      .notNull()
+      .references(() => floors.id),
+    blockId: uuid("block_id").references(() => blocks.id),
+    roomTypeId: uuid("room_type_id").references(() => roomTypes.id),
+    roomNumber: varchar("room_number", { length: 48 }).notNull(),
+    physicalCapacity: integer("physical_capacity").notNull(),
+    baseMonthlyRate: numeric("base_monthly_rate", { precision: 12, scale: 2 }).notNull(),
+    currency: varchar("currency", { length: 3 }).notNull().default("INR"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_rooms_prop_number").on(table.propertyId, table.roomNumber),
+    index("idx_rooms_org_prop_floor").on(table.organizationId, table.propertyId, table.floorId),
+  ],
+);
+
+export const beds = pgTable(
+  "beds",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id),
+    bedCode: varchar("bed_code", { length: 48 }).notNull(),
+    status: varchar("status", { length: 24 }).notNull().default("vacant"),
+    isSellable: boolean("is_sellable").notNull().default(true),
+    monthlyRate: numeric("monthly_rate", { precision: 12, scale: 2 }).notNull(),
+    currency: varchar("currency", { length: 3 }).notNull().default("INR"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_beds_prop_code").on(table.propertyId, table.bedCode),
+    index("idx_beds_org_prop_status").on(table.organizationId, table.propertyId, table.status, table.isSellable),
+  ],
 );
 
 export const auditLogs = pgTable(

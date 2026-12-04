@@ -1,19 +1,22 @@
-# ADR-0002: Authentication and Redis-Backed Session Revocation
+# ADR-0002: JWT Access & Rotating Refresh Tokens with Redis Revocation
 
 **Date:** 2026-12-04  
-**Status:** Proposed  
+**Status:** Accepted  
 
 ## Context
-`FR-14` requires that revoking a staff member's access immediately invalidates active sessions. Additionally, security rules require `HttpOnly`, `Secure`, `SameSite=Lax` cookies, Argon2id password hashing, and rate-limited login/OTP endpoints.
+The system requires JWT-based authentication (short-lived access token + refresh token) while still enforcing `FR-14` immediate staff revocation and `security-and-multi-tenancy.md` rules (`HttpOnly`, `Secure`, `SameSite=Lax` cookies, refresh token rotation with reuse detection, and Argon2id password hashing).
 
 ## Considered Alternatives
-1. **Stateless JWTs only:** Cannot be revoked immediately before expiry without a blocklist.
-2. **Database-backed sessions only:** Every SSR page and API call hits PostgreSQL for session validation.
-3. **Opaque/Signed Session + Refresh Token backed by Redis:** Fast O(1) session validation and instant revocation in Redis, with `HttpOnly` cookies for Next.js SSR and API routes.
+1. **Stateless JWTs only:** Cannot revoke an active access token immediately when a staff member is removed (`FR-14`).
+2. **Opaque Redis sessions only:** No stateless JWT claims for API/service boundaries.
+3. **Short-lived JWT Access Token (15m) + Rotating Refresh Token (7d) + Redis Revocation Store:** Combines JWT claims with instant O(1) revocation (`org:<orgId>:revoked_before:<userId>`) and refresh-token reuse detection.
 
 ## Decision
-Use **Argon2id** for password hashing and **Redis-backed session management** with `HttpOnly`, `Secure`, `SameSite=Lax` cookies (short-lived access session + rotating refresh token with reuse detection).
+Use **Argon2id** for password hashing and **JWT Access + Rotating Refresh Tokens** (`jose`, HS256):
+- **Access Token (`15m`):** Stored in `hm_access_token` (`HttpOnly`, `Secure`, `SameSite=Lax`) and also accepted via `Authorization: Bearer <token>`.
+- **Refresh Token (`7d`):** Stored in `hm_refresh_token` (`HttpOnly`, `Secure`, `SameSite=Lax`, scoped to `/api/v1/auth`), tracked in Redis by `jti` + `familyId`. Reusing a rotated refresh token invalidates the entire token family.
+- **Immediate Revocation:** Revoking a staff member deletes all their Redis refresh tokens and sets `revoked_before` in Redis so even unexpired access tokens are rejected immediately.
 
 ## Consequences
-- **Positive:** Instant session revocation on staff removal, password change, or logout; seamless compatibility with Next.js Server Components (`cookies()`).
-- **Negative:** Redis becomes a critical dependency for authenticated requests (mitigated by Redis healthchecks, persistence, and HA in production).
+- **Positive:** Standard JWT access + refresh token flow with zero-window staff revocation and refresh reuse protection.
+- **Negative:** Authenticated requests perform one lightweight Redis `GET` for the revocation watermark.

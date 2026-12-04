@@ -102,4 +102,49 @@ export class AuthRepository {
       propertyScopeType: row.propertyScopeType as "all" | "selected",
     };
   }
+
+  async findActiveUserById(
+    organizationId: string,
+    userId: string,
+  ): Promise<UserWithMembership | null> {
+    const db = getDb();
+    const rows = await db
+      .select({
+        userId: users.id,
+        organizationId: users.organizationId,
+        email: users.email,
+        fullName: users.fullName,
+        passwordHash: users.passwordHash,
+        userStatus: users.status,
+        role: staffMemberships.role,
+        propertyScopeType: staffMemberships.propertyScopeType,
+        propertyIds: staffMemberships.propertyIds,
+        revokedAt: staffMemberships.revokedAt,
+      })
+      .from(users)
+      .innerJoin(
+        staffMemberships,
+        and(
+          eq(staffMemberships.userId, users.id),
+          eq(staffMemberships.organizationId, users.organizationId),
+        ),
+      )
+      .where(
+        and(
+          eq(users.organizationId, organizationId),
+          eq(users.id, userId),
+          isNull(staffMemberships.revokedAt),
+        ),
+      )
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) return null;
+
+    return {
+      ...row,
+      role: row.role as Role,
+      propertyScopeType: row.propertyScopeType as "all" | "selected",
+    };
+  }
 }

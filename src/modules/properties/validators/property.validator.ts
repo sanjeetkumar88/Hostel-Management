@@ -39,7 +39,16 @@ export const createFloorSchema = z
   })
   .strict();
 
+export const createBlockSchema = z
+  .object({
+    buildingId: z.string().uuid(),
+    name: z.string().trim().min(1).max(120),
+    sortOrder: z.number().int().min(0).default(0),
+  })
+  .strict();
+
 export type ListPropertiesQuery = z.infer<typeof listPropertiesQuerySchema>;
 export type CreatePropertyInput = z.infer<typeof createPropertySchema>;
 export type CreateBuildingInput = z.infer<typeof createBuildingSchema>;
 export type CreateFloorInput = z.infer<typeof createFloorSchema>;
+export type CreateBlockInput = z.infer<typeof createBlockSchema>;

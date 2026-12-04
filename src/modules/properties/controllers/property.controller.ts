@@ -3,6 +3,7 @@ import { requireAuth } from "@/shared/auth/session-context";
 import { handleRouteError, okResponse, paginatedResponse } from "@/shared/response/api-response";
 import { PropertyService } from "../services/property.service";
 import {
+  createBlockSchema,
   createBuildingSchema,
   createFloorSchema,
   createPropertySchema,
@@ -78,6 +79,17 @@ export class PropertyController {
       const body = createFloorSchema.parse(await req.json());
       const created = await this.propertyService.addFloor(ctx, propertyId, body);
       return okResponse(created, "Floor created successfully", 201);
+    } catch (error) {
+      return handleRouteError(error);
+    }
+  };
+
+  addBlock = async (req: NextRequest, propertyId: string) => {
+    try {
+      const ctx = await requireAuth("properties:write");
+      const body = createBlockSchema.parse(await req.json());
+      const created = await this.propertyService.addBlock(ctx, propertyId, body);
+      return okResponse(created, "Block created successfully", 201);
     } catch (error) {
       return handleRouteError(error);
     }

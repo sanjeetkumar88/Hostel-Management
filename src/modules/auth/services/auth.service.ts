@@ -4,13 +4,25 @@ import { getRedis } from "@/infrastructure/cache/redis";
 import { auditService } from "@/modules/audit";
 import { AuthenticationError } from "@/shared/errors/app-error";
 import {
-  SESSION_TTL_SECONDS,
-  sessionRedisKey,
-  userSessionsRedisKey,
+  signAccessToken,
+  signRefreshToken,
+  verifyRefreshToken,
+} from "@/shared/auth/jwt";
+import {
+  REFRESH_TTL_SECONDS,
+  refreshTokenRedisKey,
+  userRevokedBeforeKey,
+  userTokensRedisKey,
   type AuthContext,
 } from "@/shared/auth/session-context";
+import type { Role } from "@/shared/auth/permissions";
 import { AuthRepository } from "../repositories/auth.repository";
 import type { LoginInput, RegisterInput } from "../validators/auth.validator";
+
+export interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+}
 
 export class AuthService {
   constructor(private readonly authRepo: AuthRepository) {}
@@ -18,7 +30,7 @@ export class AuthService {
   async registerOwner(input: RegisterInput): Promise<{
     organizationId: string;
     userId: string;
-    sessionId: string;
+    tokens: TokenPair;
   }> {
     const passwordHash = await hash(input.password);
     const { organizationId, userId } = await this.authRepo.createOrganizationWithOwner({
@@ -30,7 +42,7 @@ export class AuthService {
       passwordHash,
     });
 
-    const sessionId = await this.createSession({
+    const tokens = await this.issueTokenPair({
       userId,
       organizationId,
       role: "owner",
@@ -48,10 +60,10 @@ export class AuthService {
       afterSummary: { mode: input.mode },
     });
 
-    return { organizationId, userId, sessionId };
+    return { organizationId, userId, tokens };
   }
 
-  async login(input: LoginInput): Promise<{ sessionId: string; context: AuthContext }> {
+  async login(input: LoginInput): Promise<{ tokens: TokenPair; context: AuthContext }> {
     const user = await this.authRepo.findUserByEmail(input.email);
     if (!user || user.userStatus !== "active" || user.revokedAt) {
       throw new AuthenticationError("Invalid email or password");
@@ -62,7 +74,7 @@ export class AuthService {
       throw new AuthenticationError("Invalid email or password");
     }
 
-    const sessionId = await this.createSession({
+    const tokens = await this.issueTokenPair({
       userId: user.userId,
       organizationId: user.organizationId,
       role: user.role,
@@ -71,7 +83,7 @@ export class AuthService {
     });
 
     const context: AuthContext = {
-      sessionId,
+      tokenId: "",
       userId: user.userId,
       organizationId: user.organizationId,
       role: user.role,
@@ -88,38 +100,148 @@ export class AuthService {
       entityId: user.userId,
     });
 
-    return { sessionId, context };
+    return { tokens, context };
   }
 
-  async logout(ctx: AuthContext): Promise<void> {
+  async refresh(refreshToken: string): Promise<{ tokens: TokenPair; context: AuthContext }> {
+    let claims;
+    try {
+      claims = await verifyRefreshToken(refreshToken);
+    } catch {
+      throw new AuthenticationError("Invalid or expired refresh token");
+    }
+
     const redis = getRedis();
     if (redis.status === "wait") await redis.connect();
-    await redis.del(sessionRedisKey(ctx.sessionId));
-    await redis.srem(userSessionsRedisKey(ctx.organizationId, ctx.userId), ctx.sessionId);
+
+    const storedRaw = await redis.get(refreshTokenRedisKey(claims.jti));
+    if (!storedRaw) {
+      // Reuse or revoked token: invalidate all tokens for this user immediately
+      await this.revokeAllUserSessions(claims.orgId, claims.sub);
+      throw new AuthenticationError("Refresh token reuse detected or session revoked");
+    }
+
+    // Consume old refresh token (one-time rotation)
+    await redis.del(refreshTokenRedisKey(claims.jti));
+    await redis.srem(userTokensRedisKey(claims.orgId, claims.sub), claims.jti);
+
+    const user = await this.authRepo.findActiveUserById(claims.orgId, claims.sub);
+    if (!user || user.userStatus !== "active" || user.revokedAt) {
+      await this.revokeAllUserSessions(claims.orgId, claims.sub);
+      throw new AuthenticationError("User account is no longer active");
+    }
+
+    const tokens = await this.issueTokenPair(
+      {
+        userId: user.userId,
+        organizationId: user.organizationId,
+        role: user.role,
+        propertyScopeType: user.propertyScopeType,
+        propertyIds: user.propertyIds,
+      },
+      claims.familyId,
+    );
+
+    return {
+      tokens,
+      context: {
+        tokenId: "",
+        userId: user.userId,
+        organizationId: user.organizationId,
+        role: user.role,
+        propertyScopeType: user.propertyScopeType,
+        propertyIds: user.propertyIds,
+      },
+    };
+  }
+
+  async logout(ctx: AuthContext, refreshToken?: string): Promise<void> {
+    const redis = getRedis();
+    if (redis.status === "wait") await redis.connect();
+
+    if (refreshToken) {
+      try {
+        const claims = await verifyRefreshToken(refreshToken);
+        await redis.del(refreshTokenRedisKey(claims.jti));
+        await redis.srem(userTokensRedisKey(ctx.organizationId, ctx.userId), claims.jti);
+      } catch {
+        // Ignore invalid refresh token during logout
+      }
+    }
+
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    await redis.set(
+      userRevokedBeforeKey(ctx.organizationId, ctx.userId),
+      String(nowEpoch),
+      "EX",
+      REFRESH_TTL_SECONDS,
+    );
   }
 
   async revokeAllUserSessions(organizationId: string, userId: string): Promise<void> {
     const redis = getRedis();
     if (redis.status === "wait") await redis.connect();
-    const setKey = userSessionsRedisKey(organizationId, userId);
-    const sessionIds = await redis.smembers(setKey);
-    if (sessionIds.length > 0) {
-      await redis.del(...sessionIds.map(sessionRedisKey));
+
+    const setKey = userTokensRedisKey(organizationId, userId);
+    const tokenIds = await redis.smembers(setKey);
+    if (tokenIds.length > 0) {
+      await redis.del(...tokenIds.map(refreshTokenRedisKey));
     }
     await redis.del(setKey);
+
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    await redis.set(
+      userRevokedBeforeKey(organizationId, userId),
+      String(nowEpoch),
+      "EX",
+      REFRESH_TTL_SECONDS,
+    );
   }
 
-  private async createSession(data: Omit<AuthContext, "sessionId">): Promise<string> {
-    const sessionId = crypto.randomUUID();
+  private async issueTokenPair(
+    data: {
+      userId: string;
+      organizationId: string;
+      role: Role;
+      propertyScopeType: "all" | "selected";
+      propertyIds: string[];
+    },
+    existingFamilyId?: string,
+  ): Promise<TokenPair> {
+    const accessJti = crypto.randomUUID();
+    const refreshJti = crypto.randomUUID();
+    const familyId = existingFamilyId ?? crypto.randomUUID();
+
+    const [accessToken, refreshToken] = await Promise.all([
+      signAccessToken({
+        sub: data.userId,
+        orgId: data.organizationId,
+        role: data.role,
+        scope: data.propertyScopeType,
+        propIds: data.propertyIds,
+        jti: accessJti,
+      }),
+      signRefreshToken({
+        sub: data.userId,
+        orgId: data.organizationId,
+        jti: refreshJti,
+        familyId,
+      }),
+    ]);
+
     const redis = getRedis();
     if (redis.status === "wait") await redis.connect();
 
-    const payload: AuthContext = { sessionId, ...data };
-    await redis.set(sessionRedisKey(sessionId), JSON.stringify(payload), "EX", SESSION_TTL_SECONDS);
-    const setKey = userSessionsRedisKey(data.organizationId, data.userId);
-    await redis.sadd(setKey, sessionId);
-    await redis.expire(setKey, SESSION_TTL_SECONDS);
+    await redis.set(
+      refreshTokenRedisKey(refreshJti),
+      JSON.stringify({ userId: data.userId, organizationId: data.organizationId, familyId }),
+      "EX",
+      REFRESH_TTL_SECONDS,
+    );
+    const setKey = userTokensRedisKey(data.organizationId, data.userId);
+    await redis.sadd(setKey, refreshJti);
+    await redis.expire(setKey, REFRESH_TTL_SECONDS);
 
-    return sessionId;
+    return { accessToken, refreshToken };
   }
 }

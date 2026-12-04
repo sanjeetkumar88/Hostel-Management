@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/infrastructure/database/connection";
-import { buildings, floors, properties } from "@/infrastructure/database/schema";
+import { blocks, buildings, floors, properties } from "@/infrastructure/database/schema";
 
 export interface PropertyRecord {
   id: string;
@@ -152,6 +152,19 @@ export class PropertyRepository {
     const db = getDb();
     const [created] = await db.insert(floors).values(input).returning();
     if (!created) throw new Error("Failed to create floor");
+    return created;
+  }
+
+  async createBlock(input: {
+    organizationId: string;
+    propertyId: string;
+    buildingId: string;
+    name: string;
+    sortOrder: number;
+  }) {
+    const db = getDb();
+    const [created] = await db.insert(blocks).values(input).returning();
+    if (!created) throw new Error("Failed to create block");
     return created;
   }
 
