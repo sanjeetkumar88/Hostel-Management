@@ -1,0 +1,10 @@
+# Sensitive modules & security-critical paths require owner review
+* @sanjeetkumar88
+/src/modules/auth/ @sanjeetkumar88
+/src/modules/payments/ @sanjeetkumar88
+/src/modules/settlements/ @sanjeetkumar88
+/src/infrastructure/database/migrations/ @sanjeetkumar88
+/src/infrastructure/payment-gateway/ @sanjeetkumar88
+/.github/ @sanjeetkumar88
+/Dockerfile @sanjeetkumar88
+/docker-compose.prod.yml @sanjeetkumar88

@@ -1,0 +1,71 @@
+name: Staging Deploy & OWASP ZAP DAST
+
+on:
+  workflow_run:
+    workflows: ["Docker Build, Trivy Scan, SBOM & Sign"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-staging:
+    name: Migrate & Verify Staging
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_APP_URL }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies for migration runner
+        run: npm ci
+
+      - name: Run reviewed SQL migrations on Staging DB
+        if: ${{ secrets.STAGING_DATABASE_URL != '' }}
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: npx tsx scripts/migrate-sql.ts
+
+      - name: Deploy immutable GHCR image to Staging host (SSH)
+        if: ${{ secrets.STAGING_SSH_KEY != '' && vars.STAGING_HOST != '' }}
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ vars.STAGING_HOST }}
+          username: ${{ vars.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            cd ${{ vars.STAGING_APP_DIR }}
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+      - name: Staging Smoke & Health Check
+        if: ${{ vars.STAGING_APP_URL != '' }}
+        run: |
+          curl -fsS "${{ vars.STAGING_APP_URL }}/api/v1/health/live"
+          curl -fsS "${{ vars.STAGING_APP_URL }}/api/v1/health/ready"
+
+  owasp-zap-dast:
+    name: OWASP ZAP Baseline DAST (Staging)
+    needs: deploy-staging
+    if: ${{ vars.STAGING_APP_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: ${{ vars.STAGING_APP_URL }}
+          fail_action: true

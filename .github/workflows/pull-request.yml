@@ -1,0 +1,78 @@
+name: Pull Request & Main Validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-quality-and-tests:
+    name: Lint, Typecheck, Unit Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript strict typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest unit & security tests
+        run: npm test
+
+      - name: Build Next.js production bundle
+        run: npm run build
+
+  migration-clean-room:
+    name: Clean-Room PostgreSQL Migration Check
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hostel_ci
+          POSTGRES_PASSWORD: hostel_ci_password
+          POSTGRES_DB: hostel_ci_db
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd="pg_isready -U hostel_ci -d hostel_ci_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Apply all SQL migrations to clean PostgreSQL
+        env:
+          DATABASE_URL: postgresql://hostel_ci:hostel_ci_password@localhost:5432/hostel_ci_db
+        run: npx tsx scripts/migrate-sql.ts
