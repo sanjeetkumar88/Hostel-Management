@@ -1,12 +1,7 @@
-name: Production Deploy (Protected Approval)
+name: Production Deploy (Vercel + Protected Approval)
 
 on:
   workflow_dispatch:
-    inputs:
-      image_ref:
-        description: "Verified GHCR image tag or @sha256:digest from staging"
-        required: true
-        default: "latest"
 
 permissions:
   contents: read
@@ -14,7 +9,7 @@ permissions:
 
 jobs:
   deploy-production:
-    name: Verify Signature, Migrate & Deploy Production
+    name: Migrate & Deploy Production to Vercel
     runs-on: ubuntu-latest
     environment:
       name: production
@@ -23,23 +18,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@v3.7.0
-
-      - name: Verify GHCR Image Signature (Cosign OIDC)
-        run: |
-          cosign verify \
-            --certificate-identity-regexp="https://github.com/${{ github.repository }}/.*" \
-            --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-            "ghcr.io/${{ github.repository }}:${{ inputs.image_ref }}"
-
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
 
-      - name: Install dependencies for migration runner
+      - name: Install dependencies
         run: npm ci
 
       - name: Execute approved SQL migrations on Production DB
@@ -48,17 +33,16 @@ jobs:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
         run: npx tsx scripts/migrate-sql.ts
 
-      - name: Deploy verified image to Production host (SSH)
-        if: ${{ secrets.PROD_SSH_KEY != '' && vars.PROD_HOST != '' }}
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ vars.PROD_HOST }}
-          username: ${{ vars.PROD_USER }}
-          key: ${{ secrets.PROD_SSH_KEY }}
-          script: |
-            cd ${{ vars.PROD_APP_DIR }}
-            docker compose -f docker-compose.prod.yml pull
-            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+      - name: Deploy to Vercel Production
+        if: ${{ secrets.VERCEL_TOKEN != '' && secrets.VERCEL_ORG_ID != '' && secrets.VERCEL_PROJECT_ID != '' }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npm install -g vercel@latest
+          vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+          vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+          vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Production Health & Smoke Verification
         if: ${{ vars.PROD_APP_URL != '' }}
