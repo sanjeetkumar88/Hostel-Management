@@ -267,3 +267,147 @@ export function TransferBedControl({
     </div>
   );
 }
+
+export function CheckoutSettleControl({
+  stayId,
+  residentName,
+  allocationStatus,
+  stayStatus,
+}: {
+  stayId: string;
+  residentName: string;
+  allocationStatus: string;
+  stayStatus: string;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [damageDeducted, setDamageDeducted] = useState("0.00");
+  const [refundAmount, setRefundAmount] = useState("0.00");
+  const [refundMode, setRefundMode] = useState<"cash" | "upi_transfer" | "bank_transfer">("cash");
+  const [actualExitDate, setActualExitDate] = useState(new Date().toISOString().slice(0, 10));
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  if (allocationStatus !== "active" || stayStatus !== "checked_in") return null;
+
+  async function onSettle(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setPending(true);
+    try {
+      const noticeRes = await fetch(`/api/v1/stays/${stayId}/checkout-notice`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          noticeDate: actualExitDate,
+          plannedExitDate: actualExitDate,
+        }),
+      });
+      const noticeJson = await noticeRes.json();
+      if (!noticeRes.ok) {
+        setError(noticeJson.message ?? "Failed to create checkout notice");
+        return;
+      }
+
+      const checkoutId = noticeJson.data.id;
+      const settleRes = await fetch(`/api/v1/checkouts/${checkoutId}/settle`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": `settle-${checkoutId}`,
+        },
+        body: JSON.stringify({
+          damageDeducted,
+          refundAmount,
+          refundMode,
+          actualExitDate,
+        }),
+      });
+      const settleJson = await settleRes.json();
+      if (!settleRes.ok) {
+        setError(settleJson.message ?? "Failed to settle checkout");
+        return;
+      }
+
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("Network error. Please retry.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="mt-1.5">
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100"
+        >
+          Checkout &amp; Settle
+        </button>
+      ) : (
+        <form onSubmit={onSettle} className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5 text-xs">
+          <p className="font-semibold text-slate-800">Checkout: {residentName}</p>
+          {error && <p className="text-rose-700">{error}</p>}
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            <input
+              type="text"
+              required
+              placeholder="Damage Deducted"
+              aria-label="Damage deducted"
+              value={damageDeducted}
+              onChange={(e) => setDamageDeducted(e.target.value)}
+              className="rounded border border-slate-300 bg-white px-2 py-1"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Refund Amount"
+              aria-label="Refund amount"
+              value={refundAmount}
+              onChange={(e) => setRefundAmount(e.target.value)}
+              className="rounded border border-slate-300 bg-white px-2 py-1"
+            />
+            <select
+              aria-label="Refund mode"
+              value={refundMode}
+              onChange={(e) => setRefundMode(e.target.value as "cash" | "upi_transfer" | "bank_transfer")}
+              className="rounded border border-slate-300 bg-white px-2 py-1"
+            >
+              <option value="cash">Cash Refund</option>
+              <option value="upi_transfer">UPI Transfer</option>
+              <option value="bank_transfer">Bank Transfer</option>
+            </select>
+            <input
+              type="date"
+              required
+              aria-label="Exit date"
+              value={actualExitDate}
+              onChange={(e) => setActualExitDate(e.target.value)}
+              className="rounded border border-slate-300 bg-white px-2 py-1"
+            />
+          </div>
+          <div className="flex gap-1.5">
+            <button
+              type="submit"
+              disabled={pending}
+              className="rounded bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+            >
+              {pending ? "Settling..." : "Confirm Checkout"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

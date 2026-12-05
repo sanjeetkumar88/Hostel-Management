@@ -130,3 +130,157 @@ export function OnboardResidentForm({
     </form>
   );
 }
+
+export function ResidentKycDocumentControl({
+  residentId,
+  residentName,
+}: {
+  residentId: string;
+  residentName: string;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [docType, setDocType] = useState<"id_proof" | "agreement" | "other">("id_proof");
+  const [verificationStatus, setVerificationStatus] = useState<"pending" | "verified" | "rejected">("verified");
+  const [docRef, setDocRef] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setPending(true);
+    try {
+      let s3Key = docRef.trim() ? `kyc/${residentId}/${docRef.trim()}` : "";
+
+      if (file) {
+        const sigRes = await fetch(`/api/v1/residents/${residentId}/documents/upload-signature`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ docType }),
+        });
+        if (sigRes.ok) {
+          const sigJson = await sigRes.json();
+          const sig = sigJson.data;
+          if (sig?.uploadUrl && sig?.signature) {
+            const fd = new FormData();
+            fd.append("file", file);
+            fd.append("api_key", sig.apiKey);
+            fd.append("timestamp", String(sig.timestamp));
+            fd.append("signature", sig.signature);
+            fd.append("folder", sig.folder);
+            fd.append("type", "authenticated");
+            const cloudRes = await fetch(sig.uploadUrl, { method: "POST", body: fd });
+            if (cloudRes.ok) {
+              const cloudJson = await cloudRes.json();
+              s3Key = cloudJson.public_id ?? s3Key;
+            }
+          }
+        }
+        if (!s3Key) {
+          s3Key = `kyc/${residentId}/${file.name}`;
+        }
+      }
+
+      if (!s3Key || s3Key.length < 5) {
+        setError("Select a file or enter a document reference (min 5 chars).");
+        return;
+      }
+
+      const res = await fetch(`/api/v1/residents/${residentId}/documents`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          docType,
+          s3Key,
+          verificationStatus,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.message ?? "Failed to register document");
+        return;
+      }
+      setDocRef("");
+      setFile(null);
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("Network error. Please retry.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div>
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+        >
+          KYC Docs
+        </button>
+      ) : (
+        <form onSubmit={onSubmit} className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
+          <p className="font-semibold text-slate-800">Upload / Verify KYC: {residentName}</p>
+          {error && <p className="text-rose-700">{error}</p>}
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            <select
+              aria-label="Document type"
+              value={docType}
+              onChange={(e) => setDocType(e.target.value as "id_proof" | "agreement" | "other")}
+              className="rounded border border-slate-300 bg-white px-2 py-1"
+            >
+              <option value="id_proof">ID Proof</option>
+              <option value="agreement">Rental Agreement</option>
+              <option value="other">Other</option>
+            </select>
+            <select
+              aria-label="Verification status"
+              value={verificationStatus}
+              onChange={(e) => setVerificationStatus(e.target.value as "pending" | "verified" | "rejected")}
+              className="rounded border border-slate-300 bg-white px-2 py-1"
+            >
+              <option value="verified">Verified</option>
+              <option value="pending">Pending</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <input
+            type="file"
+            aria-label="Upload KYC file"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="block w-full text-xs text-slate-600"
+          />
+          <input
+            type="text"
+            placeholder="Or Document ID / Ref (e.g. DL-2026-881)"
+            aria-label="Document reference"
+            value={docRef}
+            onChange={(e) => setDocRef(e.target.value)}
+            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+          />
+          <div className="flex gap-1.5">
+            <button
+              type="submit"
+              disabled={pending}
+              className="rounded bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {pending ? "Saving..." : "Save KYC"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

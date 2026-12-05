@@ -4,6 +4,7 @@ import { Panel } from "@/components/ui/card";
 import { DashboardShell } from "@/components/ui/dashboard-shell";
 import {
   AllocateBedForm,
+  CheckoutSettleControl,
   StayActionButtons,
   TransferBedControl,
 } from "@/features/allocations/components/allocation-forms";
@@ -148,6 +149,14 @@ export default async function AllocationsPage({
                             bedCode: b.bedCode,
                           }))}
                         />
+                        {hasPermission(auth.role, "settlements:write") && (
+                          <CheckoutSettleControl
+                            stayId={row.stayId}
+                            residentName={row.residentName}
+                            allocationStatus={row.allocationStatus}
+                            stayStatus={row.stayStatus}
+                          />
+                        )}
                       </td>
                     )}
                   </tr>

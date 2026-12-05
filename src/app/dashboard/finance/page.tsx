@@ -5,6 +5,7 @@ import { DashboardShell } from "@/components/ui/dashboard-shell";
 import {
   ApprovePaymentButton,
   CollectOfflinePaymentForm,
+  PrintDocumentButton,
   RecordExpenseForm,
   RunBillingCycleForm,
 } from "@/features/finance/components/finance-controls";
@@ -131,7 +132,8 @@ export default async function FinancePage({
                   <th className="py-2 pr-4">Cycle</th>
                   <th className="py-2 pr-4">Total</th>
                   <th className="py-2 pr-4">Paid</th>
-                  <th className="py-2">Status</th>
+                  <th className="py-2 pr-4">Status</th>
+                  <th className="py-2">Print</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -142,7 +144,7 @@ export default async function FinancePage({
                     <td className="py-2.5 pr-4 text-slate-600">{inv.billingCycle}</td>
                     <td className="py-2.5 pr-4 font-medium">{formatINR(inv.totalAmount)}</td>
                     <td className="py-2.5 pr-4 text-slate-600">{formatINR(inv.paidAmount)}</td>
-                    <td className="py-2.5">
+                    <td className="py-2.5 pr-4">
                       <StatusBadge
                         variant={
                           inv.status === "paid"
@@ -154,6 +156,19 @@ export default async function FinancePage({
                       >
                         {inv.status.replace("_", " ")}
                       </StatusBadge>
+                    </td>
+                    <td className="py-2.5">
+                      <PrintDocumentButton
+                        title="RENT INVOICE"
+                        docNumber={inv.invoiceNumber}
+                        residentName={inv.residentName}
+                        rows={[
+                          { label: "Billing Cycle", value: inv.billingCycle },
+                          { label: "Total Amount", value: formatINR(inv.totalAmount) },
+                          { label: "Paid Amount", value: formatINR(inv.paidAmount) },
+                          { label: "Status", value: inv.status.replace("_", " ").toUpperCase() },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -176,7 +191,7 @@ export default async function FinancePage({
                   <th className="py-2 pr-4">Amount</th>
                   <th className="py-2 pr-4">Receipt</th>
                   <th className="py-2 pr-4">Status</th>
-                  {canApprovePay && <th className="py-2">Action</th>}
+                  <th className="py-2">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -191,11 +206,25 @@ export default async function FinancePage({
                         {p.status.replace("_", " ")}
                       </StatusBadge>
                     </td>
-                    {canApprovePay && (
-                      <td className="py-2.5">
-                        {p.status === "pending_approval" && <ApprovePaymentButton paymentId={p.id} />}
-                      </td>
-                    )}
+                    <td className="py-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {p.receiptNumber && (
+                          <PrintDocumentButton
+                            title="PAYMENT RECEIPT"
+                            docNumber={p.receiptNumber}
+                            residentName={p.residentName}
+                            rows={[
+                              { label: "Payment Mode", value: p.mode.toUpperCase() },
+                              { label: "Amount Paid", value: formatINR(p.amount) },
+                              { label: "Status", value: p.status.replace("_", " ").toUpperCase() },
+                            ]}
+                          />
+                        )}
+                        {canApprovePay && p.status === "pending_approval" && (
+                          <ApprovePaymentButton paymentId={p.id} />
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

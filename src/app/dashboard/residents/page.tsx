@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
 import { DashboardShell } from "@/components/ui/dashboard-shell";
-import { OnboardResidentForm } from "@/features/residents/components/resident-forms";
+import {
+  OnboardResidentForm,
+  ResidentKycDocumentControl,
+} from "@/features/residents/components/resident-forms";
 import { propertyService } from "@/modules/properties";
 import { residentService } from "@/modules/residents";
 import { hasPermission } from "@/shared/auth/permissions";
@@ -56,7 +59,8 @@ export default async function ResidentsPage() {
                   <th className="py-2.5 pr-4">Phone</th>
                   <th className="py-2.5 pr-4">Emergency Contact</th>
                   <th className="py-2.5 pr-4">KYC Status</th>
-                  <th className="py-2.5">Onboarded</th>
+                  <th className="py-2.5 pr-4">Onboarded</th>
+                  {canWrite && <th className="py-2.5">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -72,7 +76,12 @@ export default async function ResidentsPage() {
                         {r.kycStatus}
                       </StatusBadge>
                     </td>
-                    <td className="py-3 text-xs text-slate-500">{formatDateIN(r.createdAt)}</td>
+                    <td className="py-3 pr-4 text-xs text-slate-500">{formatDateIN(r.createdAt)}</td>
+                    {canWrite && (
+                      <td className="py-3">
+                        <ResidentKycDocumentControl residentId={r.id} residentName={r.fullName} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -204,6 +204,7 @@ export function CollectOfflinePaymentForm({
     ? stayId
     : (stays[0]?.stayId ?? "");
   const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
   const [mode, setMode] = useState<"cash" | "upi_offline" | "bank_transfer">("cash");
   const [accountType, setAccountType] = useState<"receivable" | "deposit_liability">("receivable");
   const [message, setMessage] = useState<string | null>(null);
@@ -235,6 +236,7 @@ export function CollectOfflinePaymentForm({
           amount,
           mode,
           accountType,
+          proofS3Key: reference.trim() || undefined,
           autoApprove: true,
         }),
       });
@@ -244,6 +246,7 @@ export function CollectOfflinePaymentForm({
         return;
       }
       setAmount("");
+      setReference("");
       setMessage(`Payment recorded (${json.data?.receiptNumber ?? "captured"}).`);
       router.refresh();
     } catch {
@@ -254,14 +257,14 @@ export function CollectOfflinePaymentForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+    <form onSubmit={onSubmit} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
       {error && (
-        <p role="alert" className="text-xs text-rose-700 sm:col-span-2 lg:col-span-5">
+        <p role="alert" className="text-xs text-rose-700 sm:col-span-2 lg:col-span-6">
           {error}
         </p>
       )}
       {message && (
-        <p role="status" className="text-xs text-emerald-700 sm:col-span-2 lg:col-span-5">
+        <p role="status" className="text-xs text-emerald-700 sm:col-span-2 lg:col-span-6">
           {message}
         </p>
       )}
@@ -305,6 +308,14 @@ export function CollectOfflinePaymentForm({
         <option value="receivable">Rent / Dues</option>
         <option value="deposit_liability">Security Deposit</option>
       </select>
+      <input
+        type="text"
+        placeholder="Ref / UTR (optional)"
+        aria-label="Payment reference"
+        value={reference}
+        onChange={(e) => setReference(e.target.value)}
+        className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+      />
       <button
         type="submit"
         disabled={pending}
@@ -313,5 +324,57 @@ export function CollectOfflinePaymentForm({
         {pending ? "Recording..." : "Collect Payment"}
       </button>
     </form>
+  );
+}
+
+export function PrintDocumentButton({
+  title,
+  docNumber,
+  residentName,
+  rows,
+}: {
+  title: string;
+  docNumber: string;
+  residentName: string;
+  rows: Array<{ label: string; value: string }>;
+}) {
+  function onPrint() {
+    const win = window.open("", "_blank", "width=720,height=640");
+    if (!win) return;
+    const rowsHtml = rows
+      .map(
+        (r) =>
+          `<tr><td style="padding:8px 0;color:#475569;border-bottom:1px solid #e2e8f0">${r.label}</td><td style="padding:8px 0;text-align:right;font-weight:600;border-bottom:1px solid #e2e8f0">${r.value}</td></tr>`,
+      )
+      .join("");
+    win.document.write(`<!doctype html><html><head><title>${title} - ${docNumber}</title></head><body style="font-family:system-ui,-apple-system,sans-serif;padding:32px;color:#0f172a;max-width:600px;margin:0 auto">
+      <div style="border:1px solid #cbd5e1;border-radius:12px;padding:24px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;border-bottom:2px solid #0f172a;padding-bottom:12px">
+          <div>
+            <h1 style="margin:0;font-size:18px">${title}</h1>
+            <p style="margin:4px 0 0;font-size:12px;color:#64748b">Hostel Management System</p>
+          </div>
+          <div style="text-align:right">
+            <div style="font-family:monospace;font-size:14px;font-weight:700">${docNumber}</div>
+            <div style="font-size:11px;color:#64748b">Printed ${new Date().toLocaleDateString("en-IN")}</div>
+          </div>
+        </div>
+        <p style="margin:0 0 16px;font-size:14px"><strong>Resident:</strong> ${residentName}</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px">${rowsHtml}</table>
+        <p style="margin:24px 0 0;font-size:11px;color:#64748b;text-align:center">Computer-generated document. No signature required.</p>
+      </div>
+      <script>window.onload=function(){window.print();}</script>
+    </body></html>`);
+    win.document.close();
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onPrint}
+      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+    >
+      Print / PDF
+    </button>
   );
 }
