@@ -39,7 +39,7 @@ jobs:
 
       - name: Build multi-stage runner image
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: runner
@@ -75,7 +75,7 @@ jobs:
       - name: Push verified image to GHCR (main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: push_ghcr
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: runner
