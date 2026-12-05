@@ -72,6 +72,8 @@ export default async function ImportsPage({
                   <th className="py-2 pr-3">Name</th>
                   <th className="py-2 pr-3">Phone</th>
                   <th className="py-2 pr-3">Bed</th>
+                  <th className="py-2 pr-3">Stay</th>
+                  <th className="py-2 pr-3">Dates</th>
                   <th className="py-2 pr-3">Opening Bal</th>
                   <th className="py-2 pr-3">Status</th>
                   <th className="py-2">Validation Message</th>
@@ -84,6 +86,15 @@ export default async function ImportsPage({
                     <td className="py-2 pr-3">{r.fullName ?? "—"}</td>
                     <td className="py-2 pr-3">{r.phone ?? "—"}</td>
                     <td className="py-2 pr-3 font-mono">{r.bedCode ?? "—"}</td>
+                    <td className="py-2 pr-3">
+                      <StatusBadge variant={r.stayStatus === "checked_out" ? "neutral" : "occupied"}>
+                        {r.stayStatus}
+                      </StatusBadge>
+                    </td>
+                    <td className="py-2 pr-3 font-mono">
+                      {r.startDate ?? "—"}
+                      {r.endDate ? ` → ${r.endDate}` : ""}
+                    </td>
                     <td className="py-2 pr-3">{formatINR(r.openingBalance)}</td>
                     <td className="py-2 pr-3">
                       <StatusBadge variant={r.validationStatus === "valid" ? "vacant" : "maintenance"}>

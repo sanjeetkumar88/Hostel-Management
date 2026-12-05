@@ -129,7 +129,9 @@ export default async function AllocationsPage({
                         }
                       >
                         {row.allocationStatus === "closed"
-                          ? "Closed (Transferred)"
+                          ? row.stayStatus === "checked_out"
+                            ? "Checked Out"
+                            : "Closed (Transferred)"
                           : row.allocationStatus === "cancelled"
                             ? "Cancelled"
                             : row.stayStatus.replace("_", " ")}

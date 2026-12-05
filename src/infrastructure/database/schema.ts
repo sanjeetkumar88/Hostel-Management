@@ -392,6 +392,8 @@ export const importStagingRows = pgTable(
     email: varchar("email", { length: 255 }),
     bedCode: varchar("bed_code", { length: 48 }),
     startDate: date("start_date"),
+    endDate: date("end_date"),
+    stayStatus: varchar("stay_status", { length: 24 }).notNull().default("active"),
     monthlyRate: numeric("monthly_rate", { precision: 12, scale: 2 }),
     openingBalance: numeric("opening_balance", { precision: 12, scale: 2 }).notNull().default("0.00"),
     emergencyContactName: varchar("emergency_contact_name", { length: 160 }),

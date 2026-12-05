@@ -1,0 +1,3 @@
+ALTER TABLE import_staging_rows
+  ADD COLUMN IF NOT EXISTS end_date DATE,
+  ADD COLUMN IF NOT EXISTS stay_status VARCHAR(24) NOT NULL DEFAULT 'active';

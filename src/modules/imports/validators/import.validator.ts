@@ -8,20 +8,31 @@ export const dryRunImportSchema = z
   })
   .strict();
 
-export const importRowSchema = z.object({
-  fullName: z.string().trim().min(2).max(160),
-  phone: z.string().trim().min(10).max(20),
-  email: z.string().trim().email().max(255).toLowerCase().optional().or(z.literal("")),
-  bedCode: z.string().trim().min(1).max(48),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
-  monthlyRate: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid monthlyRate"),
-  openingBalance: z
-    .string()
-    .regex(/^\d+(\.\d{1,2})?$/, "Invalid openingBalance")
-    .default("0.00"),
-  emergencyContactName: z.string().trim().min(2).max(160),
-  emergencyContactPhone: z.string().trim().min(10).max(20),
-});
+export const importRowSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(160),
+    phone: z.string().trim().min(10).max(20),
+    email: z.string().trim().email().max(255).toLowerCase().optional().or(z.literal("")),
+    bedCode: z.string().trim().min(1).max(48),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD")
+      .optional()
+      .or(z.literal("")),
+    stayStatus: z.enum(["active", "checked_out"]).default("active"),
+    monthlyRate: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid monthlyRate"),
+    openingBalance: z
+      .string()
+      .regex(/^\d+(\.\d{1,2})?$/, "Invalid openingBalance")
+      .default("0.00"),
+    emergencyContactName: z.string().trim().min(2).max(160),
+    emergencyContactPhone: z.string().trim().min(10).max(20),
+  })
+  .refine((d) => !d.endDate || d.endDate >= d.startDate, {
+    message: "endDate must be on or after startDate",
+    path: ["endDate"],
+  });
 
 export type DryRunImportInput = z.infer<typeof dryRunImportSchema>;
 

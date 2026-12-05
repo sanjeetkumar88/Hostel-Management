@@ -18,6 +18,8 @@ export interface StagedRowInput {
   email: string | null;
   bedCode: string | null;
   startDate: string | null;
+  endDate: string | null;
+  stayStatus: "active" | "checked_out";
   monthlyRate: string | null;
   openingBalance: string;
   emergencyContactName: string | null;
@@ -28,6 +30,19 @@ export interface StagedRowInput {
 }
 
 export class ImportRepository {
+  async getPropertyBedsMap(organizationId: string, propertyId: string) {
+    const db = getDb();
+    const rows = await db
+      .select({
+        bedCode: beds.bedCode,
+        status: beds.status,
+        isSellable: beds.isSellable,
+      })
+      .from(beds)
+      .where(and(eq(beds.organizationId, organizationId), eq(beds.propertyId, propertyId)));
+    return new Map(rows.map((r) => [r.bedCode, r]));
+  }
+
   async listBatches(input: {
     organizationId: string;
     propertyScopeType: "all" | "selected";
@@ -214,7 +229,10 @@ export class ImportRepository {
         if (!bed) {
           throw new BusinessRuleError(`Row ${row.rowNumber}: Bed code '${row.bedCode}' not found`);
         }
-        if (bed.status !== "vacant" || !bed.isSellable) {
+
+        const isHistorical = row.stayStatus === "checked_out";
+
+        if (!isHistorical && (bed.status !== "vacant" || !bed.isSellable)) {
           throw new ConflictError(
             "BED_NOT_AVAILABLE",
             `Row ${row.rowNumber}: Bed '${row.bedCode}' is not vacant/sellable`,
@@ -227,9 +245,10 @@ export class ImportRepository {
             organizationId,
             propertyId: batch.propertyId,
             residentId,
-            status: "checked_in",
+            status: isHistorical ? "checked_out" : "checked_in",
             checkInDate: row.startDate,
-            keysIssued: true,
+            actualExitDate: isHistorical ? (row.endDate ?? row.startDate) : null,
+            keysIssued: !isHistorical,
             rulesAcknowledged: true,
           })
           .returning({ id: stays.id });
@@ -239,15 +258,18 @@ export class ImportRepository {
           propertyId: batch.propertyId,
           stayId: stay!.id,
           bedId: bed.id,
-          status: "active",
+          status: isHistorical ? "closed" : "active",
           startDate: row.startDate,
+          endDate: isHistorical ? (row.endDate ?? row.startDate) : null,
           agreedMonthlyRate: row.monthlyRate,
         });
 
-        await tx
-          .update(beds)
-          .set({ status: "occupied", isSellable: false, updatedAt: new Date() })
-          .where(eq(beds.id, bed.id));
+        if (!isHistorical) {
+          await tx
+            .update(beds)
+            .set({ status: "occupied", isSellable: false, updatedAt: new Date() })
+            .where(eq(beds.id, bed.id));
+        }
 
         if (Number(row.openingBalance) > 0) {
           await tx.insert(ledgerEntries).values({

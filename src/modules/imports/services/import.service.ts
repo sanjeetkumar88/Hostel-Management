@@ -37,17 +37,28 @@ export class ImportService {
       throw new BusinessRuleError("CSV must contain a header row and at least one data row");
     }
 
+    const bedMap =
+      typeof this.importRepo.getPropertyBedsMap === "function"
+        ? await this.importRepo.getPropertyBedsMap(ctx.organizationId, input.propertyId)
+        : null;
+
     let validRows = 0;
     let errorRows = 0;
     let totalOpeningPaise = 0;
 
     const stagedRows: StagedRowInput[] = rawRows.map((raw, idx) => {
+      const rawEndDate = (raw.endDate ?? raw.end_date ?? "").trim();
+      const rawStayStatus = (raw.stayStatus ?? raw.stay_status ?? "").trim().toLowerCase();
+      const normalizedStayStatus = rawStayStatus || (rawEndDate ? "checked_out" : "active");
+
       const parsed = importRowSchema.safeParse({
         fullName: raw.fullName ?? raw.full_name ?? "",
         phone: raw.phone ?? "",
         email: raw.email ?? "",
         bedCode: raw.bedCode ?? raw.bed_code ?? "",
         startDate: raw.startDate ?? raw.start_date ?? "",
+        endDate: rawEndDate,
+        stayStatus: normalizedStayStatus,
         monthlyRate: raw.monthlyRate ?? raw.monthly_rate ?? "",
         openingBalance: raw.openingBalance ?? raw.opening_balance ?? "0.00",
         emergencyContactName: raw.emergencyContactName ?? raw.emergency_contact_name ?? "",
@@ -55,8 +66,42 @@ export class ImportService {
       });
 
       if (parsed.success) {
-        validRows++;
-        totalOpeningPaise += Math.round(Number(parsed.data.openingBalance) * 100);
+        let bedValidationError: string | null = null;
+        if (bedMap) {
+          const bed = bedMap.get(parsed.data.bedCode);
+          if (!bed) {
+            bedValidationError = `Bed code '${parsed.data.bedCode}' not found in property`;
+          } else if (
+            parsed.data.stayStatus === "active" &&
+            (bed.status !== "vacant" || !bed.isSellable)
+          ) {
+            bedValidationError = `Bed '${parsed.data.bedCode}' is ${bed.status} (use stayStatus=checked_out for historical stays)`;
+          }
+        }
+
+        if (!bedValidationError) {
+          validRows++;
+          totalOpeningPaise += Math.round(Number(parsed.data.openingBalance) * 100);
+          return {
+            rowNumber: idx + 1,
+            fullName: parsed.data.fullName,
+            phone: parsed.data.phone,
+            email: parsed.data.email || null,
+            bedCode: parsed.data.bedCode,
+            startDate: parsed.data.startDate,
+            endDate: parsed.data.endDate || null,
+            stayStatus: parsed.data.stayStatus,
+            monthlyRate: parsed.data.monthlyRate,
+            openingBalance: parsed.data.openingBalance,
+            emergencyContactName: parsed.data.emergencyContactName,
+            emergencyContactPhone: parsed.data.emergencyContactPhone,
+            validationStatus: "valid",
+            errorMessage: null,
+            rawPayload: raw,
+          };
+        }
+
+        errorRows++;
         return {
           rowNumber: idx + 1,
           fullName: parsed.data.fullName,
@@ -64,12 +109,14 @@ export class ImportService {
           email: parsed.data.email || null,
           bedCode: parsed.data.bedCode,
           startDate: parsed.data.startDate,
+          endDate: parsed.data.endDate || null,
+          stayStatus: parsed.data.stayStatus,
           monthlyRate: parsed.data.monthlyRate,
           openingBalance: parsed.data.openingBalance,
           emergencyContactName: parsed.data.emergencyContactName,
           emergencyContactPhone: parsed.data.emergencyContactPhone,
-          validationStatus: "valid",
-          errorMessage: null,
+          validationStatus: "invalid",
+          errorMessage: bedValidationError,
           rawPayload: raw,
         };
       }
@@ -83,6 +130,8 @@ export class ImportService {
         email: (raw.email ?? null) || null,
         bedCode: (raw.bedCode ?? raw.bed_code ?? null) || null,
         startDate: null,
+        endDate: null,
+        stayStatus: "active",
         monthlyRate: null,
         openingBalance: "0.00",
         emergencyContactName: null,
