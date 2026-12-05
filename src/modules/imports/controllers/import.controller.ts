@@ -3,7 +3,7 @@ import { requireAuth } from "@/shared/auth/session-context";
 import { executeIdempotent } from "@/shared/http/idempotency";
 import { handleRouteError, okResponse } from "@/shared/response/api-response";
 import { ImportService } from "../services/import.service";
-import { dryRunImportSchema } from "../validators/import.validator";
+import { dryRunImportSchema, inventoryImportSchema } from "../validators/import.validator";
 
 export class ImportController {
   constructor(private readonly importService: ImportService) {}
@@ -50,6 +50,32 @@ export class ImportController {
             },
           };
         },
+      );
+    } catch (error) {
+      return handleRouteError(error);
+    }
+  };
+
+  dryRunInventory = async (req: NextRequest) => {
+    try {
+      const ctx = await requireAuth("properties:write");
+      const body = inventoryImportSchema.parse(await req.json());
+      const result = await this.importService.dryRunInventoryCsv(ctx, body);
+      return okResponse(result, "Inventory CSV dry-run completed");
+    } catch (error) {
+      return handleRouteError(error);
+    }
+  };
+
+  commitInventory = async (req: NextRequest) => {
+    try {
+      const ctx = await requireAuth("properties:write");
+      const body = inventoryImportSchema.parse(await req.json());
+      const result = await this.importService.commitInventoryCsv(ctx, body);
+      return okResponse(
+        result,
+        `Created ${result.roomsCreated} room(s) and ${result.bedsCreated} bed(s)`,
+        201,
       );
     } catch (error) {
       return handleRouteError(error);

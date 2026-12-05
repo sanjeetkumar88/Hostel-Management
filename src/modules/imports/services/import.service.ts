@@ -6,8 +6,12 @@ import { AuthorizationError, BusinessRuleError, NotFoundError } from "@/shared/e
 import { ImportRepository, type StagedRowInput } from "../repositories/import.repository";
 import {
   importRowSchema,
+  inferFloorNumber,
+  inventoryImportRowSchema,
+  parseBedCodes,
   parseCsvRows,
   type DryRunImportInput,
+  type InventoryImportInput,
 } from "../validators/import.validator";
 
 export class ImportService {
@@ -195,5 +199,140 @@ export class ImportService {
     }
 
     return result;
+  }
+
+  async dryRunInventoryCsv(ctx: AuthContext, input: InventoryImportInput) {
+    if (!canAccessProperty(ctx.propertyScopeType, ctx.propertyIds, input.propertyId)) {
+      throw new AuthorizationError("You do not have access to this property");
+    }
+
+    const rawRows = parseCsvRows(input.csvContent);
+    if (rawRows.length === 0) {
+      throw new BusinessRuleError("CSV must contain a header row and at least one data row");
+    }
+
+    const existingBedMap =
+      typeof this.importRepo.getPropertyBedsMap === "function"
+        ? await this.importRepo.getPropertyBedsMap(ctx.organizationId, input.propertyId)
+        : new Map<string, { bedCode: string }>();
+
+    const seenBedsInCsv = new Set<string>();
+    let validRows = 0;
+    let errorRows = 0;
+    let totalNewBeds = 0;
+
+    const rows = rawRows.map((raw, idx) => {
+      const buildingName = (raw.buildingName ?? raw.building_name ?? "").trim();
+      const blockName = (raw.blockName ?? raw.block_name ?? "").trim();
+      const floorName = (raw.floorName ?? raw.floor_name ?? "").trim();
+      const floorNumber = inferFloorNumber(floorName, raw.floorNumber ?? raw.floor_number);
+      const roomTypeName = (raw.roomTypeName ?? raw.room_type_name ?? "").trim();
+      const baseMonthlyRate = (raw.baseMonthlyRate ?? raw.base_monthly_rate ?? raw.monthlyRate ?? raw.monthly_rate ?? "").trim();
+      const roomNumber = (raw.roomNumber ?? raw.room_number ?? "").trim();
+      const bedCodes = parseBedCodes(raw.bedCodes ?? raw.bed_codes ?? raw.bedCode ?? raw.bed_code ?? "");
+      const rawCap = (raw.capacity ?? "").trim();
+      const capacity = rawCap && /^\d+$/.test(rawCap) ? Number(rawCap) : bedCodes.length || 1;
+      const monthlyRateRaw = (raw.monthlyRate ?? raw.monthly_rate ?? "").trim();
+
+      const parsed = inventoryImportRowSchema.safeParse({
+        buildingName,
+        blockName,
+        floorName,
+        floorNumber,
+        roomTypeName,
+        baseMonthlyRate,
+        roomNumber,
+        capacity,
+        bedCodes,
+        monthlyRate: monthlyRateRaw || undefined,
+      });
+
+      if (!parsed.success) {
+        errorRows++;
+        return {
+          rowNumber: idx + 1,
+          buildingName,
+          blockName,
+          floorName,
+          floorNumber,
+          roomTypeName,
+          baseMonthlyRate,
+          roomNumber,
+          capacity,
+          bedCodes,
+          monthlyRate: monthlyRateRaw || undefined,
+          validationStatus: "invalid" as const,
+          errorMessage: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+        };
+      }
+
+      const dupes = parsed.data.bedCodes.filter((code) => {
+        const lower = code.toLowerCase();
+        if (seenBedsInCsv.has(lower)) return true;
+        seenBedsInCsv.add(lower);
+        return false;
+      });
+
+      if (dupes.length > 0) {
+        errorRows++;
+        return {
+          rowNumber: idx + 1,
+          ...parsed.data,
+          blockName: parsed.data.blockName ?? "",
+          validationStatus: "invalid" as const,
+          errorMessage: `Duplicate bedCode(s) in CSV: ${dupes.join(", ")}`,
+        };
+      }
+
+      const newBeds = parsed.data.bedCodes.filter((code) => !existingBedMap.has(code));
+      totalNewBeds += newBeds.length;
+      validRows++;
+
+      return {
+        rowNumber: idx + 1,
+        ...parsed.data,
+        blockName: parsed.data.blockName ?? "",
+        validationStatus: "valid" as const,
+        errorMessage:
+          newBeds.length < parsed.data.bedCodes.length
+            ? `${newBeds.length} new bed(s), ${parsed.data.bedCodes.length - newBeds.length} already exist (will skip)`
+            : null,
+      };
+    });
+
+    return {
+      totalRows: rawRows.length,
+      validRows,
+      errorRows,
+      totalNewBeds,
+      rows,
+    };
+  }
+
+  async commitInventoryCsv(ctx: AuthContext, input: InventoryImportInput) {
+    const preview = await this.dryRunInventoryCsv(ctx, input);
+    const validRows = preview.rows.filter((r) => r.validationStatus === "valid");
+    if (validRows.length === 0) {
+      throw new BusinessRuleError("No valid room/bed rows available to commit");
+    }
+
+    const summary = await this.importRepo.commitInventoryRowsTx(
+      ctx.organizationId,
+      input.propertyId,
+      validRows,
+    );
+
+    await auditService.record({
+      organizationId: ctx.organizationId,
+      propertyId: input.propertyId,
+      actorId: ctx.userId,
+      actorRole: ctx.role,
+      action: "import.inventory_committed",
+      entityType: "property",
+      entityId: input.propertyId,
+      afterSummary: summary,
+    });
+
+    return summary;
   }
 }

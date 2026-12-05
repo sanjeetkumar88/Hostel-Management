@@ -35,6 +35,18 @@ describe("ImportService (Staging & Opening Balances)", () => {
       })),
       getBatchWithRows: vi.fn(),
       commitBatchTx: vi.fn(),
+      getPropertyBedsMap: vi.fn().mockResolvedValue(
+        new Map([
+          ["101-A", { bedCode: "101-A", status: "vacant", isSellable: true }],
+          ["101-B", { bedCode: "101-B", status: "vacant", isSellable: true }],
+        ]),
+      ),
+      commitInventoryRowsTx: vi.fn().mockResolvedValue({
+        roomsCreated: 1,
+        roomsReused: 0,
+        bedsCreated: 2,
+        bedsSkipped: 0,
+      }),
     };
     service = new ImportService(mockRepo as ImportRepository);
   });
@@ -79,6 +91,32 @@ describe("ImportService (Staging & Opening Balances)", () => {
     expect(result.rows[0]?.stayStatus).toBe("checked_out");
     expect(result.rows[0]?.endDate).toBe("2026-05-31");
     expect(result.rows[1]?.validationStatus).toBe("invalid");
+  });
+
+  it("validates and commits room & bed inventory CSV rows with duplicate bed detection", async () => {
+    const csv = [
+      "buildingName,blockName,floorName,floorNumber,roomTypeName,baseMonthlyRate,roomNumber,capacity,bedCodes",
+      "Main Wing,Wing East,1st Floor,1,2-Sharing,8500.00,201,2,201-A;201-B",
+      "Main Wing,Wing East,1st Floor,1,2-Sharing,8500.00,202,2,201-B;202-A",
+    ].join("\n");
+
+    const preview = await service.dryRunInventoryCsv(scopedCtx, {
+      propertyId: "prop-1",
+      csvContent: csv,
+    });
+
+    expect(preview.totalRows).toBe(2);
+    expect(preview.validRows).toBe(1);
+    expect(preview.errorRows).toBe(1);
+    expect(preview.totalNewBeds).toBe(2);
+    expect(preview.rows[1]?.errorMessage).toContain("Duplicate bedCode(s)");
+
+    const committed = await service.commitInventoryCsv(scopedCtx, {
+      propertyId: "prop-1",
+      csvContent: csv,
+    });
+    expect(committed.roomsCreated).toBe(1);
+    expect(committed.bedsCreated).toBe(2);
   });
 
   it("denies dry-run import into an unauthorized property", async () => {

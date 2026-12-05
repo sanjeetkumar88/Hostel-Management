@@ -6,6 +6,7 @@ import { DashboardShell } from "@/components/ui/dashboard-shell";
 import {
   BulkImportUploadForm,
   CommitImportButton,
+  RoomInventoryImportForm,
 } from "@/features/imports/components/import-forms";
 import { importService } from "@/modules/imports";
 import { propertyService } from "@/modules/properties";
@@ -44,10 +45,19 @@ export default async function ImportsPage({
       subtitle="Dry-run validation writes to PostgreSQL staging tables before committing live records."
     >
       <Panel
-        title="Stage CSV Migration (Dry Run)"
+        title="Stage Resident CSV Migration (Dry Run)"
         description="Invalid rows are isolated in staging; opening balances post with batch provenance on commit."
       >
         <BulkImportUploadForm
+          properties={propsResult.items.map((p) => ({ id: p.id, name: p.name, code: p.code }))}
+        />
+      </Panel>
+
+      <Panel
+        title="Bulk Room & Bed Inventory CSV Import"
+        description="Auto-creates buildings, blocks, floors, room types, rooms, and vacant beds in one transaction."
+      >
+        <RoomInventoryImportForm
           properties={propsResult.items.map((p) => ({ id: p.id, name: p.name, code: p.code }))}
         />
       </Panel>

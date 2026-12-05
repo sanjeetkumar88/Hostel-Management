@@ -36,6 +36,49 @@ export const importRowSchema = z
 
 export type DryRunImportInput = z.infer<typeof dryRunImportSchema>;
 
+export const inventoryImportSchema = z
+  .object({
+    propertyId: z.string().uuid(),
+    csvContent: z.string().trim().min(1).max(2_000_000),
+  })
+  .strict();
+
+export type InventoryImportInput = z.infer<typeof inventoryImportSchema>;
+
+export function parseBedCodes(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(/[;|,]/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0),
+    ),
+  );
+}
+
+export function inferFloorNumber(floorName: string, rawNumber?: string): number {
+  if (rawNumber && /^-?\d+$/.test(rawNumber.trim())) {
+    return Number(rawNumber.trim());
+  }
+  const lower = floorName.toLowerCase();
+  if (lower.includes("ground") || lower === "g" || lower === "gf") return 0;
+  const match = floorName.match(/-?\d+/);
+  return match ? Number(match[0]) : 1;
+}
+
+export const inventoryImportRowSchema = z.object({
+  buildingName: z.string().trim().min(1).max(120),
+  blockName: z.string().trim().max(120).optional().or(z.literal("")),
+  floorName: z.string().trim().min(1).max(120),
+  floorNumber: z.number().int().min(-5).max(100),
+  roomTypeName: z.string().trim().min(1).max(120),
+  baseMonthlyRate: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid baseMonthlyRate"),
+  roomNumber: z.string().trim().min(1).max(48),
+  capacity: z.number().int().min(1).max(20),
+  bedCodes: z.array(z.string().trim().min(1).max(48)).min(1, "At least one bedCode is required"),
+  monthlyRate: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid monthlyRate").optional(),
+});
+
 export function parseCsvRows(csvText: string): Array<Record<string, string>> {
   const lines = csvText
     .replace(/\r\n/g, "\n")

@@ -3,10 +3,15 @@ import { getDb } from "@/infrastructure/database/connection";
 import {
   bedAllocations,
   beds,
+  blocks,
+  buildings,
+  floors,
   importBatches,
   importStagingRows,
   ledgerEntries,
   residents,
+  rooms,
+  roomTypes,
   stays,
 } from "@/infrastructure/database/schema";
 import { BusinessRuleError, ConflictError, NotFoundError } from "@/shared/errors/app-error";
@@ -296,6 +301,150 @@ export class ImportRepository {
         .returning();
 
       return { batch: updatedBatch!, committedCount, alreadyCommitted: false };
+    });
+  }
+
+  async commitInventoryRowsTx(
+    organizationId: string,
+    propertyId: string,
+    rows: Array<{
+      buildingName: string;
+      blockName: string;
+      floorName: string;
+      floorNumber: number;
+      roomTypeName: string;
+      baseMonthlyRate: string;
+      roomNumber: string;
+      capacity: number;
+      bedCodes: string[];
+      monthlyRate?: string;
+    }>,
+  ) {
+    const db = getDb();
+    return db.transaction(async (tx) => {
+      const [existingBuildings, existingBlocks, existingFloors, existingRoomTypes, existingRooms, existingBeds] =
+        await Promise.all([
+          tx.select().from(buildings).where(and(eq(buildings.organizationId, organizationId), eq(buildings.propertyId, propertyId))),
+          tx.select().from(blocks).where(and(eq(blocks.organizationId, organizationId), eq(blocks.propertyId, propertyId))),
+          tx.select().from(floors).where(and(eq(floors.organizationId, organizationId), eq(floors.propertyId, propertyId))),
+          tx.select().from(roomTypes).where(and(eq(roomTypes.organizationId, organizationId), eq(roomTypes.propertyId, propertyId))),
+          tx.select().from(rooms).where(and(eq(rooms.organizationId, organizationId), eq(rooms.propertyId, propertyId))),
+          tx.select().from(beds).where(and(eq(beds.organizationId, organizationId), eq(beds.propertyId, propertyId))),
+        ]);
+
+      const buildingByName = new Map(existingBuildings.map((b) => [b.name.toLowerCase(), b]));
+      const blockByKey = new Map(existingBlocks.map((b) => [`${b.buildingId}:${b.name.toLowerCase()}`, b]));
+      const floorByKey = new Map(existingFloors.map((f) => [`${f.buildingId}:${f.name.toLowerCase()}`, f]));
+      const roomTypeByName = new Map(existingRoomTypes.map((rt) => [rt.name.toLowerCase(), rt]));
+      const roomByNumber = new Map(existingRooms.map((r) => [r.roomNumber.toLowerCase(), r]));
+      const bedCodeSet = new Set(existingBeds.map((b) => b.bedCode.toLowerCase()));
+
+      let roomsCreated = 0;
+      let roomsReused = 0;
+      let bedsCreated = 0;
+      let bedsSkipped = 0;
+
+      for (const row of rows) {
+        let building = buildingByName.get(row.buildingName.toLowerCase());
+        if (!building) {
+          const [created] = await tx
+            .insert(buildings)
+            .values({ organizationId, propertyId, name: row.buildingName, sortOrder: buildingByName.size })
+            .returning();
+          building = created!;
+          buildingByName.set(building.name.toLowerCase(), building);
+        }
+
+        let blockId: string | null = null;
+        if (row.blockName) {
+          const bKey = `${building.id}:${row.blockName.toLowerCase()}`;
+          let block = blockByKey.get(bKey);
+          if (!block) {
+            const [created] = await tx
+              .insert(blocks)
+              .values({ organizationId, propertyId, buildingId: building.id, name: row.blockName })
+              .returning();
+            block = created!;
+            blockByKey.set(bKey, block);
+          }
+          blockId = block.id;
+        }
+
+        const fKey = `${building.id}:${row.floorName.toLowerCase()}`;
+        let floor = floorByKey.get(fKey);
+        if (!floor) {
+          const [created] = await tx
+            .insert(floors)
+            .values({
+              organizationId,
+              propertyId,
+              buildingId: building.id,
+              name: row.floorName,
+              sortOrder: row.floorNumber,
+            })
+            .returning();
+          floor = created!;
+          floorByKey.set(fKey, floor);
+        }
+
+        let roomType = roomTypeByName.get(row.roomTypeName.toLowerCase());
+        if (!roomType) {
+          const [created] = await tx
+            .insert(roomTypes)
+            .values({
+              organizationId,
+              propertyId,
+              name: row.roomTypeName,
+              defaultCapacity: row.capacity,
+              baseMonthlyRate: row.baseMonthlyRate,
+            })
+            .returning();
+          roomType = created!;
+          roomTypeByName.set(roomType.name.toLowerCase(), roomType);
+        }
+
+        let room = roomByNumber.get(row.roomNumber.toLowerCase());
+        if (!room) {
+          const [created] = await tx
+            .insert(rooms)
+            .values({
+              organizationId,
+              propertyId,
+              blockId,
+              floorId: floor.id,
+              roomTypeId: roomType.id,
+              roomNumber: row.roomNumber,
+              physicalCapacity: row.capacity,
+              baseMonthlyRate: row.baseMonthlyRate,
+            })
+            .returning();
+          room = created!;
+          roomByNumber.set(room.roomNumber.toLowerCase(), room);
+          roomsCreated++;
+        } else {
+          roomsReused++;
+        }
+
+        for (const bedCode of row.bedCodes) {
+          if (bedCodeSet.has(bedCode.toLowerCase())) {
+            bedsSkipped++;
+            continue;
+          }
+          await tx.insert(beds).values({
+            organizationId,
+            propertyId,
+            roomId: room.id,
+            bedCode,
+            status: "vacant",
+            isSellable: true,
+            monthlyRate: row.monthlyRate ?? row.baseMonthlyRate,
+          });
+          bedCodeSet.add(bedCode.toLowerCase());
+          bedsCreated++;
+        }
+      }
+
+      return { roomsCreated, roomsReused, bedsCreated, bedsSkipped };
     });
   }
 }
