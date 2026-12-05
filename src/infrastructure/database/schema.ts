@@ -341,7 +341,10 @@ export const bedAllocations = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("idx_alloc_org_stay_status").on(table.organizationId, table.stayId, table.status)],
+  (table) => [
+    index("idx_alloc_org_stay_status").on(table.organizationId, table.stayId, table.status),
+    index("idx_alloc_org_prop_created").on(table.organizationId, table.propertyId, table.createdAt),
+  ],
 );
 
 export const importBatches = pgTable(
@@ -539,6 +542,11 @@ export const payments = pgTable(
       table.organizationId,
       table.propertyId,
       table.status,
+      table.createdAt,
+    ),
+    index("idx_payments_org_prop_created").on(
+      table.organizationId,
+      table.propertyId,
       table.createdAt,
     ),
   ],
