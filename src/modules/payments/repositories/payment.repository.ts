@@ -68,6 +68,16 @@ export class PaymentRepository {
     return { items, total: countRows[0]?.count ?? 0 };
   }
 
+  async findById(organizationId: string, paymentId: string) {
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.organizationId, organizationId), eq(payments.id, paymentId)))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
   async findStay(organizationId: string, stayId: string) {
     const db = getDb();
     const rows = await db

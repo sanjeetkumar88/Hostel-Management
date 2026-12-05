@@ -79,4 +79,54 @@ export class RazorpayGatewayAdapter implements PaymentGatewayPort {
     if (sigBuf.length !== expBuf.length) return false;
     return crypto.timingSafeEqual(sigBuf, expBuf);
   }
+
+  async fetchOrderPayments(providerOrderId: string): Promise<{
+    status: "captured" | "failed" | "pending";
+    providerPaymentId?: string;
+    rawPayload?: Record<string, unknown>;
+  }> {
+    const authToken = Buffer.from(`${this.keyId}:${this.keySecret}`).toString("base64");
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://api.razorpay.com/v1/orders/${encodeURIComponent(providerOrderId)}/payments`,
+        {
+          headers: { Authorization: `Basic ${authToken}` },
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+    } catch {
+      throw new ExternalServiceError("Razorpay order status check timed out or failed");
+    }
+
+    const payload = (await response.json().catch(() => null)) as
+      | { items?: Array<{ id: string; status: string }>; error?: { description?: string } }
+      | null;
+
+    if (!response.ok || !payload?.items) {
+      throw new ExternalServiceError(
+        payload?.error?.description ?? `Razorpay status check failed (${response.status})`,
+      );
+    }
+
+    const captured = payload.items.find((i) => i.status === "captured" || i.status === "authorized");
+    if (captured) {
+      return {
+        status: "captured",
+        providerPaymentId: captured.id,
+        rawPayload: captured as unknown as Record<string, unknown>,
+      };
+    }
+
+    const failed = payload.items.find((i) => i.status === "failed");
+    if (failed) {
+      return {
+        status: "failed",
+        providerPaymentId: failed.id,
+        rawPayload: failed as unknown as Record<string, unknown>,
+      };
+    }
+
+    return { status: "pending" };
+  }
 }

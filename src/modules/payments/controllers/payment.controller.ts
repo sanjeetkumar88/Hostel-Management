@@ -103,4 +103,17 @@ export class PaymentController {
       return handleRouteError(error);
     }
   };
+
+  reconcile = async (_req: NextRequest, paymentId: string) => {
+    try {
+      const ctx = await requireAuth("payments:record");
+      const result = await this.paymentService.reconcileOnlinePayment(ctx, paymentId);
+      return okResponse(
+        result,
+        result.synced ? "Razorpay payment status synced" : "Payment still pending on Razorpay",
+      );
+    } catch (error) {
+      return handleRouteError(error);
+    }
+  };
 }

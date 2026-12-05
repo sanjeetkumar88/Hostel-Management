@@ -110,6 +110,46 @@ export function ApprovePaymentButton({ paymentId }: { paymentId: string }) {
   );
 }
 
+export function ReconcilePaymentButton({ paymentId }: { paymentId: string }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  async function onSync() {
+    setPending(true);
+    setNote(null);
+    try {
+      const res = await fetch(`/api/v1/payments/${paymentId}/reconcile`, { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        setNote(json.message ?? "Sync failed");
+        return;
+      }
+      if (!json.data?.synced) {
+        setNote(json.data?.message ?? "Still pending on Razorpay");
+        return;
+      }
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="inline-flex flex-col items-start gap-1">
+      <button
+        type="button"
+        onClick={onSync}
+        disabled={pending}
+        className="rounded border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+      >
+        {pending ? "Syncing..." : "Sync Razorpay"}
+      </button>
+      {note && <span className="text-[11px] text-amber-700">{note}</span>}
+    </div>
+  );
+}
+
 export function RecordExpenseForm({ propertyId }: { propertyId: string }) {
   const router = useRouter();
   const [category, setCategory] = useState("Electricity");

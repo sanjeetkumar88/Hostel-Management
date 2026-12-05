@@ -98,6 +98,41 @@ export class PaymentService {
     });
   }
 
+  async reconcileOnlinePayment(ctx: AuthContext, paymentId: string) {
+    const payment = await this.paymentRepo.findById(ctx.organizationId, paymentId);
+    if (!payment) throw new NotFoundError("Payment not found");
+    if (!canAccessProperty(ctx.propertyScopeType, ctx.propertyIds, payment.propertyId)) {
+      throw new AuthorizationError("You do not have access to this payment");
+    }
+    if (payment.status === "captured") {
+      return { synced: true, status: "captured", receiptNumber: payment.receiptNumber };
+    }
+    if (payment.provider !== "razorpay" || !payment.providerOrderId) {
+      throw new BusinessRuleError("Only pending Razorpay orders can be synced");
+    }
+
+    const gateway = getPaymentGatewayAdapter("razorpay");
+    if (!(gateway instanceof RazorpayGatewayAdapter)) {
+      throw new BusinessRuleError("Razorpay credentials are not configured");
+    }
+
+    const remote = await gateway.fetchOrderPayments(payment.providerOrderId);
+    if (remote.status === "pending" || !remote.providerPaymentId) {
+      return { synced: false, status: "pending", message: "Payment not completed on Razorpay yet" };
+    }
+
+    const result = await this.paymentRepo.processWebhookEventTx({
+      provider: "razorpay",
+      eventId: `reconcile_${remote.providerPaymentId}`,
+      eventType: remote.status === "captured" ? "payment.captured" : "payment.failed",
+      providerOrderId: payment.providerOrderId,
+      providerPaymentId: remote.providerPaymentId,
+      rawPayload: remote.rawPayload ?? {},
+    });
+
+    return { synced: true, ...result };
+  }
+
   async handleWebhook(provider: string, rawBody: string, signatureHeader: string) {
     const gateway = getPaymentGatewayAdapter(provider);
     if (!gateway.verifyWebhookSignature(rawBody, signatureHeader)) {

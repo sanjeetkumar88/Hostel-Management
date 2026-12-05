@@ -7,6 +7,7 @@ import {
   CollectOfflinePaymentForm,
   CollectOnlineRazorpayForm,
   PrintDocumentButton,
+  ReconcilePaymentButton,
   RecordExpenseForm,
   RunBillingCycleForm,
 } from "@/features/finance/components/finance-controls";
@@ -229,6 +230,9 @@ export default async function FinancePage({
                               { label: "Status", value: p.status.replace("_", " ").toUpperCase() },
                             ]}
                           />
+                        )}
+                        {p.status === "pending" && p.mode.endsWith("_online") && (
+                          <ReconcilePaymentButton paymentId={p.id} />
                         )}
                         {canApprovePay && p.status === "pending_approval" && (
                           <ApprovePaymentButton paymentId={p.id} />
