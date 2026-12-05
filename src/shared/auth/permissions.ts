@@ -1,4 +1,5 @@
 export type Role =
+  | "platform_super_admin"
   | "owner"
   | "hostel_admin"
   | "warden"
@@ -39,6 +40,7 @@ export type Permission =
   | "reports:export";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  platform_super_admin: [],
   owner: [
     "org:read",
     "org:write",

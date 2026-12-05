@@ -1,6 +1,11 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/infrastructure/database/connection";
-import { organizations, staffMemberships, users } from "@/infrastructure/database/schema";
+import {
+  organizations,
+  platformAdmins,
+  staffMemberships,
+  users,
+} from "@/infrastructure/database/schema";
 import type { Role } from "@/shared/auth/permissions";
 
 export interface UserWithMembership {
@@ -65,6 +70,26 @@ export class AuthRepository {
 
       return { organizationId: org.id, userId: user.id };
     });
+  }
+
+  async findPlatformAdminByEmail(email: string) {
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(platformAdmins)
+      .where(eq(platformAdmins.email, email))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async findPlatformAdminById(id: string) {
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(platformAdmins)
+      .where(eq(platformAdmins.id, id))
+      .limit(1);
+    return rows[0] ?? null;
   }
 
   async findUserByEmail(email: string): Promise<UserWithMembership | null> {

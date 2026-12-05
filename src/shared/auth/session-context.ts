@@ -77,6 +77,14 @@ export async function requireAuth(requiredPermission?: Permission): Promise<Auth
   };
 }
 
+export async function requirePlatformAdmin(): Promise<AuthContext> {
+  const ctx = await requireAuth();
+  if (ctx.role !== "platform_super_admin") {
+    throw new AuthorizationError("Platform Super Admin access required");
+  }
+  return ctx;
+}
+
 export async function setAuthCookies(accessToken: string, refreshToken: string): Promise<void> {
   const cookieStore = await cookies();
   const secure = process.env.COOKIE_SECURE === "true";

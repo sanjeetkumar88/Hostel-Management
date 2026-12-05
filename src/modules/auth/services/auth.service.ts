@@ -64,6 +64,39 @@ export class AuthService {
   }
 
   async login(input: LoginInput): Promise<{ tokens: TokenPair; context: AuthContext }> {
+    // 1. Check Platform Super Admin first
+    const platformAdmin = await this.authRepo.findPlatformAdminByEmail(input.email);
+    if (platformAdmin) {
+      if (platformAdmin.status !== "active") {
+        throw new AuthenticationError("Invalid email or password");
+      }
+      const validAdmin = await verify(platformAdmin.passwordHash, input.password);
+      if (!validAdmin) {
+        throw new AuthenticationError("Invalid email or password");
+      }
+
+      const tokens = await this.issueTokenPair({
+        userId: platformAdmin.id,
+        organizationId: "platform",
+        role: "platform_super_admin",
+        propertyScopeType: "all",
+        propertyIds: [],
+      });
+
+      return {
+        tokens,
+        context: {
+          tokenId: "",
+          userId: platformAdmin.id,
+          organizationId: "platform",
+          role: "platform_super_admin",
+          propertyScopeType: "all",
+          propertyIds: [],
+        },
+      };
+    }
+
+    // 2. Otherwise authenticate tenant staff/owner/resident
     const user = await this.authRepo.findUserByEmail(input.email);
     if (!user || user.userStatus !== "active" || user.revokedAt) {
       throw new AuthenticationError("Invalid email or password");
@@ -124,6 +157,35 @@ export class AuthService {
     // Consume old refresh token (one-time rotation)
     await redis.del(refreshTokenRedisKey(claims.jti));
     await redis.srem(userTokensRedisKey(claims.orgId, claims.sub), claims.jti);
+
+    if (claims.orgId === "platform") {
+      const admin = await this.authRepo.findPlatformAdminById(claims.sub);
+      if (!admin || admin.status !== "active") {
+        await this.revokeAllUserSessions("platform", claims.sub);
+        throw new AuthenticationError("Platform admin account is no longer active");
+      }
+      const tokens = await this.issueTokenPair(
+        {
+          userId: admin.id,
+          organizationId: "platform",
+          role: "platform_super_admin",
+          propertyScopeType: "all",
+          propertyIds: [],
+        },
+        claims.familyId,
+      );
+      return {
+        tokens,
+        context: {
+          tokenId: "",
+          userId: admin.id,
+          organizationId: "platform",
+          role: "platform_super_admin",
+          propertyScopeType: "all",
+          propertyIds: [],
+        },
+      };
+    }
 
     const user = await this.authRepo.findActiveUserById(claims.orgId, claims.sub);
     if (!user || user.userStatus !== "active" || user.revokedAt) {

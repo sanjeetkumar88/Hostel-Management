@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "seed:platform": "tsx --env-file=.env scripts/seed-platform-admin.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.0.2",

@@ -25,7 +25,7 @@ export function LoginForm() {
         setError(json.message ?? "Login failed");
         return;
       }
-      router.push("/dashboard");
+      router.push(json.data?.redirectTo ?? "/dashboard");
       router.refresh();
     } catch {
       setError("Network error. Please check your connection and retry.");
@@ -103,7 +103,7 @@ export function RegisterForm() {
         setError(json.message ?? "Registration failed");
         return;
       }
-      router.push("/dashboard");
+      router.push(json.data?.redirectTo ?? "/dashboard");
       router.refresh();
     } catch {
       setError("Network error. Please check your connection and retry.");

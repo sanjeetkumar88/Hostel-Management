@@ -45,6 +45,7 @@ export class AuthController {
           role: context.role,
           propertyScopeType: context.propertyScopeType,
           propertyIds: context.propertyIds,
+          redirectTo: context.role === "platform_super_admin" ? "/platform" : "/dashboard",
           accessToken: tokens.accessToken,
         },
         "Logged in successfully",
