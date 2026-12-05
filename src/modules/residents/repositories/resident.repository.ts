@@ -116,8 +116,23 @@ export class ResidentRepository {
     verificationStatus: string;
   }) {
     const db = getDb();
-    const [created] = await db.insert(residentDocuments).values(input).returning();
-    if (!created) throw new Error("Failed to register resident document");
-    return created;
+    return db.transaction(async (tx) => {
+      const [created] = await tx.insert(residentDocuments).values(input).returning();
+      if (!created) throw new Error("Failed to register resident document");
+
+      if (input.verificationStatus === "verified" || input.verificationStatus === "rejected") {
+        await tx
+          .update(residents)
+          .set({ kycStatus: input.verificationStatus, updatedAt: new Date() })
+          .where(
+            and(
+              eq(residents.organizationId, input.organizationId),
+              eq(residents.id, input.residentId),
+            ),
+          );
+      }
+
+      return created;
+    });
   }
 }

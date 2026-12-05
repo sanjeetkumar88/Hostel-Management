@@ -79,7 +79,11 @@ export default async function ResidentsPage() {
                     <td className="py-3 pr-4 text-xs text-slate-500">{formatDateIN(r.createdAt)}</td>
                     {canWrite && (
                       <td className="py-3">
-                        <ResidentKycDocumentControl residentId={r.id} residentName={r.fullName} />
+                        <ResidentKycDocumentControl
+                          organizationId={auth.organizationId}
+                          residentId={r.id}
+                          residentName={r.fullName}
+                        />
                       </td>
                     )}
                   </tr>

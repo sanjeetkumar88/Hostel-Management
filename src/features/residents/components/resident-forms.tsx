@@ -132,9 +132,11 @@ export function OnboardResidentForm({
 }
 
 export function ResidentKycDocumentControl({
+  organizationId,
   residentId,
   residentName,
 }: {
+  organizationId: string;
   residentId: string;
   residentName: string;
 }) {
@@ -152,7 +154,7 @@ export function ResidentKycDocumentControl({
     setError(null);
     setPending(true);
     try {
-      let s3Key = docRef.trim() ? `kyc/${residentId}/${docRef.trim()}` : "";
+      let s3Key = docRef.trim() ? `${organizationId}/residents/${residentId}/${docRef.trim()}` : "";
 
       if (file) {
         const sigRes = await fetch(`/api/v1/residents/${residentId}/documents/upload-signature`, {
@@ -179,7 +181,7 @@ export function ResidentKycDocumentControl({
           }
         }
         if (!s3Key) {
-          s3Key = `kyc/${residentId}/${file.name}`;
+          s3Key = `${organizationId}/residents/${residentId}/${file.name}`;
         }
       }
 
