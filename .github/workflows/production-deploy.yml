@@ -50,7 +50,7 @@ jobs:
 
       - name: Deploy verified image to Production host (SSH)
         if: ${{ secrets.PROD_SSH_KEY != '' && vars.PROD_HOST != '' }}
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ vars.PROD_HOST }}
           username: ${{ vars.PROD_USER }}
