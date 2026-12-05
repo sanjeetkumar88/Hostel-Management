@@ -1,10 +1,6 @@
 name: Staging Deploy & OWASP ZAP DAST
 
 on:
-  workflow_run:
-    workflows: ["Pull Request & Main Validation"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
