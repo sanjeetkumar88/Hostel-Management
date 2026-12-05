@@ -87,7 +87,7 @@ jobs:
 
       - name: Install Cosign (main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: sigstore/cosign-installer@v3.7.0
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Sign published GHCR image with Cosign (OIDC)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
