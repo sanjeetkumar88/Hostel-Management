@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import { getPaymentGatewayAdapter } from "@/infrastructure/payment-gateway/gateway.adapter";
+import { RazorpayGatewayAdapter } from "@/infrastructure/payment-gateway/razorpay.adapter";
 import { auditService } from "@/modules/audit";
 import { toPaise } from "@/modules/billing/domain/money";
 import { canAccessProperty } from "@/shared/auth/permissions";
@@ -15,6 +17,7 @@ import {
   type InitiateOnlinePaymentInput,
   type ListPaymentsQuery,
   type RecordOfflinePaymentInput,
+  type VerifyOnlinePaymentInput,
 } from "../validators/payment.validator";
 
 export class PaymentService {
@@ -56,7 +59,7 @@ export class PaymentService {
       receiptRef: stay.id.slice(0, 8),
     });
 
-    return this.paymentRepo.createPendingOnlinePayment({
+    const payment = await this.paymentRepo.createPendingOnlinePayment({
       organizationId: ctx.organizationId,
       propertyId: stay.propertyId,
       stayId: stay.id,
@@ -64,6 +67,34 @@ export class PaymentService {
       amount: input.amount,
       provider: order.provider,
       providerOrderId: order.providerOrderId,
+    });
+
+    return {
+      ...payment,
+      gateway: order,
+    };
+  }
+
+  async verifyOnlinePayment(ctx: AuthContext, input: VerifyOnlinePaymentInput) {
+    const gateway = getPaymentGatewayAdapter("razorpay");
+    if (gateway instanceof RazorpayGatewayAdapter) {
+      const valid = gateway.verifyCheckoutSignature(
+        input.razorpayOrderId,
+        input.razorpayPaymentId,
+        input.razorpaySignature,
+      );
+      if (!valid) {
+        throw new AuthenticationError("Invalid Razorpay payment signature");
+      }
+    }
+
+    return this.paymentRepo.processWebhookEventTx({
+      provider: gateway.providerName,
+      eventId: `verify_${input.razorpayPaymentId}`,
+      eventType: "payment.captured",
+      providerOrderId: input.razorpayOrderId,
+      providerPaymentId: input.razorpayPaymentId,
+      rawPayload: input,
     });
   }
 
@@ -74,7 +105,26 @@ export class PaymentService {
     }
 
     const parsedJson = JSON.parse(rawBody) as Record<string, unknown>;
-    const event = paymentWebhookSchema.parse(parsedJson);
+    const normalized =
+      typeof parsedJson.event === "string" && parsedJson.payload
+        ? {
+            eventId: String(
+              (parsedJson.payload as { payment?: { entity?: { id?: string } } })?.payment?.entity?.id ??
+                crypto.randomUUID(),
+            ),
+            eventType: parsedJson.event === "payment.failed" ? "payment.failed" : "payment.captured",
+            providerOrderId: String(
+              (parsedJson.payload as { payment?: { entity?: { order_id?: string } } })?.payment?.entity?.order_id ??
+                "",
+            ),
+            providerPaymentId: String(
+              (parsedJson.payload as { payment?: { entity?: { id?: string } } })?.payment?.entity?.id ??
+                "",
+            ),
+          }
+        : parsedJson;
+
+    const event = paymentWebhookSchema.parse(normalized);
 
     return this.paymentRepo.processWebhookEventTx({
       provider,

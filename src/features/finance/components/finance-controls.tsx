@@ -378,3 +378,169 @@ export function PrintDocumentButton({
     </button>
   );
 }
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
+
+export function CollectOnlineRazorpayForm({
+  stays,
+}: {
+  stays: Array<{ stayId: string; residentName: string; bedCode: string }>;
+}) {
+  const router = useRouter();
+  const [stayId, setStayId] = useState(stays[0]?.stayId ?? "");
+  const effectiveStayId = stays.some((s) => s.stayId === stayId)
+    ? stayId
+    : (stays[0]?.stayId ?? "");
+  const [amount, setAmount] = useState("");
+  const [mode, setMode] = useState<"upi_online" | "card_online" | "netbanking">("upi_online");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  if (stays.length === 0) return null;
+
+  async function loadRazorpayScript(): Promise<boolean> {
+    if (window.Razorpay) return true;
+    return new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setMessage(null);
+    setError(null);
+    setPending(true);
+    try {
+      const res = await fetch("/api/v1/payments/online/initiate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          stayId: effectiveStayId,
+          amount,
+          mode,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.message ?? "Failed to initiate Razorpay order");
+        return;
+      }
+
+      const gateway = json.data?.gateway;
+      if (gateway?.provider !== "razorpay" || !gateway?.keyId) {
+        setMessage(`Order created (${gateway?.providerOrderId ?? "pending"}).`);
+        router.refresh();
+        return;
+      }
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        setError("Failed to load Razorpay Checkout script.");
+        return;
+      }
+
+      const selectedStay = stays.find((s) => s.stayId === effectiveStayId);
+      const rzp = new window.Razorpay({
+        key: gateway.keyId,
+        amount: gateway.amountPaise,
+        currency: gateway.currency ?? "INR",
+        order_id: gateway.providerOrderId,
+        name: "HostelOS",
+        description: `Rent payment for ${selectedStay?.residentName ?? "Resident"} (${selectedStay?.bedCode ?? ""})`,
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          const verifyRes = await fetch("/api/v1/payments/online/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            }),
+          });
+          if (verifyRes.ok) {
+            setAmount("");
+            setMessage(`Razorpay payment captured (${response.razorpay_payment_id}).`);
+            router.refresh();
+          } else {
+            const vJson = await verifyRes.json().catch(() => ({}));
+            setError(vJson.message ?? "Razorpay signature verification failed");
+          }
+        },
+      });
+      rzp.open();
+    } catch {
+      setError("Network error. Please retry.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {error && (
+        <p role="alert" className="text-xs text-rose-700 sm:col-span-2 lg:col-span-4">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="text-xs text-emerald-700 sm:col-span-2 lg:col-span-4">
+          {message}
+        </p>
+      )}
+      <select
+        aria-label="Online payment resident stay"
+        value={effectiveStayId}
+        onChange={(e) => setStayId(e.target.value)}
+        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      >
+        {stays.map((s) => (
+          <option key={s.stayId} value={s.stayId}>
+            {s.residentName} ({s.bedCode})
+          </option>
+        ))}
+      </select>
+      <input
+        type="text"
+        required
+        placeholder="Amount (INR)"
+        aria-label="Online payment amount"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+      />
+      <select
+        aria-label="Online payment mode"
+        value={mode}
+        onChange={(e) => setMode(e.target.value as "upi_online" | "card_online" | "netbanking")}
+        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      >
+        <option value="upi_online">Razorpay UPI</option>
+        <option value="card_online">Razorpay Card</option>
+        <option value="netbanking">Razorpay NetBanking</option>
+      </select>
+      <button
+        type="submit"
+        disabled={pending}
+        className="min-h-[38px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+      >
+        {pending ? "Creating Order..." : "Pay Online (Razorpay)"}
+      </button>
+    </form>
+  );
+}

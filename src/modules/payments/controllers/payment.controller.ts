@@ -7,6 +7,7 @@ import {
   initiateOnlinePaymentSchema,
   listPaymentsQuerySchema,
   recordOfflinePaymentSchema,
+  verifyOnlinePaymentSchema,
 } from "../validators/payment.validator";
 
 export class PaymentController {
@@ -53,10 +54,22 @@ export class PaymentController {
     }
   };
 
+  verifyOnline = async (req: NextRequest) => {
+    try {
+      const ctx = await requireAuth("payments:record");
+      const body = verifyOnlinePaymentSchema.parse(await req.json());
+      const result = await this.paymentService.verifyOnlinePayment(ctx, body);
+      return okResponse(result, "Online payment verified and captured");
+    } catch (error) {
+      return handleRouteError(error);
+    }
+  };
+
   webhook = async (req: NextRequest, provider: string) => {
     try {
       const rawBody = await req.text();
-      const signature = req.headers.get("x-webhook-signature") ?? "";
+      const signature =
+        req.headers.get("x-razorpay-signature") ?? req.headers.get("x-webhook-signature") ?? "";
       const result = await this.paymentService.handleWebhook(provider, rawBody, signature);
       return NextResponse.json({ success: true, data: result }, { status: 200 });
     } catch (error) {

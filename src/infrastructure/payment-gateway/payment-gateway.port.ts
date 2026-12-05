@@ -7,6 +7,9 @@ export interface CreateOrderInput {
 export interface GatewayOrderResult {
   provider: string;
   providerOrderId: string;
+  keyId?: string;
+  amountPaise?: number;
+  currency?: "INR";
 }
 
 export interface PaymentGatewayPort {

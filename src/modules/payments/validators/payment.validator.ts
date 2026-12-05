@@ -35,7 +35,16 @@ export const paymentWebhookSchema = z.object({
   providerPaymentId: z.string().min(1),
 });
 
+export const verifyOnlinePaymentSchema = z
+  .object({
+    razorpayOrderId: z.string().min(1),
+    razorpayPaymentId: z.string().min(1),
+    razorpaySignature: z.string().min(1),
+  })
+  .strict();
+
 export type ListPaymentsQuery = z.infer<typeof listPaymentsQuerySchema>;
 export type InitiateOnlinePaymentInput = z.infer<typeof initiateOnlinePaymentSchema>;
 export type RecordOfflinePaymentInput = z.infer<typeof recordOfflinePaymentSchema>;
 export type PaymentWebhookInput = z.infer<typeof paymentWebhookSchema>;
+export type VerifyOnlinePaymentInput = z.infer<typeof verifyOnlinePaymentSchema>;

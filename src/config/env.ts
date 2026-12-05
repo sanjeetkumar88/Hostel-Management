@@ -13,6 +13,9 @@ const envSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
   PAYMENT_PROVIDER: z.enum(["mock", "razorpay", "cashfree"]).default("mock"),
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   NOTIFICATION_PROVIDER: z.enum(["mock", "ses_whatsapp"]).default("mock"),
 });
 

@@ -5,6 +5,7 @@ import { DashboardShell } from "@/components/ui/dashboard-shell";
 import {
   ApprovePaymentButton,
   CollectOfflinePaymentForm,
+  CollectOnlineRazorpayForm,
   PrintDocumentButton,
   RecordExpenseForm,
   RunBillingCycleForm,
@@ -105,6 +106,15 @@ export default async function FinancePage({
           description="Authorized staff (Owner, Accountant, Hostel Admin, Warden) can record cash, offline UPI, or bank transfers."
         >
           <CollectOfflinePaymentForm stays={activeStays} />
+        </Panel>
+      )}
+
+      {canRecordPay && activeStays.length > 0 && (
+        <Panel
+          title="Collect Online Payment (Razorpay)"
+          description="Creates a live Razorpay order and opens Razorpay Checkout for UPI, Card, or NetBanking."
+        >
+          <CollectOnlineRazorpayForm stays={activeStays} />
         </Panel>
       )}
 

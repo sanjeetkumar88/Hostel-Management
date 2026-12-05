@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { RazorpayGatewayAdapter } from "./razorpay.adapter";
 import type {
   CreateOrderInput,
   GatewayOrderResult,
@@ -33,6 +34,14 @@ export class HmacGatewayAdapter implements PaymentGatewayPort {
 }
 
 export function getPaymentGatewayAdapter(provider = process.env.PAYMENT_PROVIDER ?? "mock"): PaymentGatewayPort {
+  if (provider === "razorpay") {
+    const keyId = process.env.RAZORPAY_KEY_ID ?? "";
+    const keySecret = process.env.RAZORPAY_KEY_SECRET ?? "";
+    if (keyId && keySecret) {
+      return new RazorpayGatewayAdapter(keyId, keySecret, process.env.RAZORPAY_WEBHOOK_SECRET);
+    }
+  }
+
   const secret = process.env.PAYMENT_WEBHOOK_SECRET ?? "dev-webhook-secret-change-in-prod";
   return new HmacGatewayAdapter(provider, secret);
 }
