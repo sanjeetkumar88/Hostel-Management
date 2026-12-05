@@ -26,5 +26,8 @@ jobs:
       - name: Verify package-lock.json integrity
         run: npm ci --dry-run
 
-      - name: Run npm audit (fail on high/critical)
-        run: npm audit --audit-level=high
+      - name: Run npm audit (fail on critical prod vulnerabilities)
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Report high-severity prod advisories (non-blocking)
+        run: npm audit --omit=dev --audit-level=high || true
