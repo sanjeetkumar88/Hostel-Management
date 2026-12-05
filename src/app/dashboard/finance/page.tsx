@@ -4,9 +4,11 @@ import { Panel, StatCard } from "@/components/ui/card";
 import { DashboardShell } from "@/components/ui/dashboard-shell";
 import {
   ApprovePaymentButton,
+  CollectOfflinePaymentForm,
   RecordExpenseForm,
   RunBillingCycleForm,
 } from "@/features/finance/components/finance-controls";
+import { allocationService } from "@/modules/allocations";
 import { billingService } from "@/modules/billing";
 import { expenseService } from "@/modules/expenses";
 import { paymentService } from "@/modules/payments";
@@ -38,15 +40,21 @@ export default async function FinancePage({
 
   const selectedPropertyId = resolvedParams.propertyId ?? propsResult.items[0]?.id ?? "";
 
-  const [invoicesRes, paymentsRes, expensesRes] = await Promise.all([
+  const [invoicesRes, paymentsRes, expensesRes, allocsRes] = await Promise.all([
     billingService.listInvoices(auth, { propertyId: selectedPropertyId || undefined, page: 1, limit: 25 }),
     paymentService.listPayments(auth, { propertyId: selectedPropertyId || undefined, page: 1, limit: 25 }),
     expenseService.listExpenses(auth, { propertyId: selectedPropertyId || undefined, page: 1, limit: 25 }),
+    allocationService.listAllocations(auth, { propertyId: selectedPropertyId || undefined, page: 1, limit: 100 }),
   ]);
 
   const canRunBilling = hasPermission(auth.role, "billing:write");
+  const canRecordPay = hasPermission(auth.role, "payments:record");
   const canApprovePay = hasPermission(auth.role, "payments:reconcile");
   const canWriteExpense = hasPermission(auth.role, "expenses:write");
+
+  const activeStays = allocsRes.items
+    .filter((a) => a.allocationStatus === "active")
+    .map((a) => ({ stayId: a.stayId, residentName: a.residentName, bedCode: a.bedCode }));
 
   return (
     <DashboardShell
@@ -87,6 +95,15 @@ export default async function FinancePage({
           description="Idempotent per stay and cycle; rerunning never creates duplicate invoices."
         >
           <RunBillingCycleForm propertyId={selectedPropertyId} />
+        </Panel>
+      )}
+
+      {canRecordPay && (
+        <Panel
+          title="Collect Cash / Offline Payment"
+          description="Authorized staff (Owner, Accountant, Hostel Admin, Warden) can record cash, offline UPI, or bank transfers."
+        >
+          <CollectOfflinePaymentForm stays={activeStays} />
         </Panel>
       )}
 

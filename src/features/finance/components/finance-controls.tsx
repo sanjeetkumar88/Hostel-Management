@@ -192,3 +192,126 @@ export function RecordExpenseForm({ propertyId }: { propertyId: string }) {
     </form>
   );
 }
+
+export function CollectOfflinePaymentForm({
+  stays,
+}: {
+  stays: Array<{ stayId: string; residentName: string; bedCode: string }>;
+}) {
+  const router = useRouter();
+  const [stayId, setStayId] = useState(stays[0]?.stayId ?? "");
+  const effectiveStayId = stays.some((s) => s.stayId === stayId)
+    ? stayId
+    : (stays[0]?.stayId ?? "");
+  const [amount, setAmount] = useState("");
+  const [mode, setMode] = useState<"cash" | "upi_offline" | "bank_transfer">("cash");
+  const [accountType, setAccountType] = useState<"receivable" | "deposit_liability">("receivable");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  if (stays.length === 0) {
+    return (
+      <p className="text-xs text-slate-500">
+        No active checked-in stays available to collect payment against.
+      </p>
+    );
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setMessage(null);
+    setError(null);
+    setPending(true);
+    try {
+      const res = await fetch("/api/v1/payments/offline", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          stayId: effectiveStayId,
+          amount,
+          mode,
+          accountType,
+          autoApprove: true,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.message ?? "Failed to collect payment");
+        return;
+      }
+      setAmount("");
+      setMessage(`Payment recorded (${json.data?.receiptNumber ?? "captured"}).`);
+      router.refresh();
+    } catch {
+      setError("Network error. Please retry.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      {error && (
+        <p role="alert" className="text-xs text-rose-700 sm:col-span-2 lg:col-span-5">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="text-xs text-emerald-700 sm:col-span-2 lg:col-span-5">
+          {message}
+        </p>
+      )}
+      <select
+        aria-label="Resident stay"
+        value={effectiveStayId}
+        onChange={(e) => setStayId(e.target.value)}
+        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      >
+        {stays.map((s) => (
+          <option key={s.stayId} value={s.stayId}>
+            {s.residentName} ({s.bedCode})
+          </option>
+        ))}
+      </select>
+      <input
+        type="text"
+        required
+        placeholder="Amount (INR)"
+        aria-label="Payment amount"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+      />
+      <select
+        aria-label="Payment mode"
+        value={mode}
+        onChange={(e) => setMode(e.target.value as "cash" | "upi_offline" | "bank_transfer")}
+        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      >
+        <option value="cash">Cash</option>
+        <option value="upi_offline">Offline UPI</option>
+        <option value="bank_transfer">Bank Transfer</option>
+      </select>
+      <select
+        aria-label="Account type"
+        value={accountType}
+        onChange={(e) => setAccountType(e.target.value as "receivable" | "deposit_liability")}
+        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      >
+        <option value="receivable">Rent / Dues</option>
+        <option value="deposit_liability">Security Deposit</option>
+      </select>
+      <button
+        type="submit"
+        disabled={pending}
+        className="min-h-[38px] rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+      >
+        {pending ? "Recording..." : "Collect Payment"}
+      </button>
+    </form>
+  );
+}
