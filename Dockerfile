@@ -27,7 +27,7 @@ CMD ["npm", "run", "dev"]
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run typecheck && npm run build
+RUN npm run typecheck && npm run build && npx tsc src/worker.ts --outDir dist --module commonjs --moduleResolution node --target es2022 --esModuleInterop --skipLibCheck
 
 # -----------------------------------------------------------------------------
 # 4. Minimal non-root production runner
@@ -43,6 +43,7 @@ RUN addgroup --system --gid 1001 nodejs && \
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/dist ./dist
 COPY --from=builder --chown=nextjs:nodejs /app/src/infrastructure/database/migrations ./src/infrastructure/database/migrations
 
 USER nextjs
