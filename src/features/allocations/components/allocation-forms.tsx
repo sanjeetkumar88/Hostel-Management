@@ -14,11 +14,19 @@ export function AllocateBedForm({
 }) {
   const router = useRouter();
   const [residentId, setResidentId] = useState(residents[0]?.id ?? "");
+  const effectiveResidentId = residents.some((r) => r.id === residentId)
+    ? residentId
+    : (residents[0]?.id ?? "");
   const [bedId, setBedId] = useState(vacantBeds[0]?.id ?? "");
+  const effectiveBedId = vacantBeds.some((b) => b.id === bedId)
+    ? bedId
+    : (vacantBeds[0]?.id ?? "");
   const [mode, setMode] = useState<"reserve" | "assign">("reserve");
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const agreedMonthlyRate =
-    vacantBeds.find((b) => b.id === bedId)?.monthlyRate ?? vacantBeds[0]?.monthlyRate ?? "8500.00";
+    vacantBeds.find((b) => b.id === effectiveBedId)?.monthlyRate ??
+    vacantBeds[0]?.monthlyRate ??
+    "8500.00";
   const [securityDepositAgreed, setSecurityDepositAgreed] = useState("10000.00");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -44,8 +52,8 @@ export function AllocateBedForm({
         },
         body: JSON.stringify({
           propertyId,
-          residentId,
-          bedId,
+          residentId: effectiveResidentId,
+          bedId: effectiveBedId,
           mode,
           startDate,
           agreedMonthlyRate,
@@ -74,7 +82,7 @@ export function AllocateBedForm({
       )}
       <select
         aria-label="Resident"
-        value={residentId}
+        value={effectiveResidentId}
         onChange={(e) => setResidentId(e.target.value)}
         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
       >
@@ -86,7 +94,7 @@ export function AllocateBedForm({
       </select>
       <select
         aria-label="Vacant bed"
-        value={bedId}
+        value={effectiveBedId}
         onChange={(e) => setBedId(e.target.value)}
         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
       >
@@ -206,6 +214,9 @@ export function TransferBedControl({
 }) {
   const router = useRouter();
   const [targetBedId, setTargetBedId] = useState(vacantBeds[0]?.id ?? "");
+  const effectiveTargetBedId = vacantBeds.some((b) => b.id === targetBedId)
+    ? targetBedId
+    : (vacantBeds[0]?.id ?? "");
   const [pending, setPending] = useState(false);
 
   if (allocationStatus !== "active" || vacantBeds.length === 0) return null;
@@ -220,7 +231,7 @@ export function TransferBedControl({
           "Idempotency-Key": crypto.randomUUID(),
         },
         body: JSON.stringify({
-          targetBedId,
+          targetBedId: effectiveTargetBedId,
           effectiveDate: new Date().toISOString().slice(0, 10),
           reason: "Operator-initiated bed transfer",
         }),
@@ -235,7 +246,7 @@ export function TransferBedControl({
     <div className="flex items-center gap-1.5">
       <select
         aria-label="Target transfer bed"
-        value={targetBedId}
+        value={effectiveTargetBedId}
         onChange={(e) => setTargetBedId(e.target.value)}
         className="rounded border border-slate-200 bg-white px-2 py-1 text-xs"
       >

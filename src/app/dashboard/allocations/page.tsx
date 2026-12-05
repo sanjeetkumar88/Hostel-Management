@@ -119,14 +119,20 @@ export default async function AllocationsPage({
                     <td className="py-3 pr-4">
                       <StatusBadge
                         variant={
-                          row.stayStatus === "checked_in"
-                            ? "occupied"
-                            : row.stayStatus === "reserved"
-                              ? "reserved"
-                              : "neutral"
+                          row.allocationStatus === "closed" || row.allocationStatus === "cancelled"
+                            ? "neutral"
+                            : row.stayStatus === "checked_in"
+                              ? "occupied"
+                              : row.stayStatus === "reserved"
+                                ? "reserved"
+                                : "neutral"
                         }
                       >
-                        {row.stayStatus.replace("_", " ")}
+                        {row.allocationStatus === "closed"
+                          ? "Closed (Transferred)"
+                          : row.allocationStatus === "cancelled"
+                            ? "Cancelled"
+                            : row.stayStatus.replace("_", " ")}
                       </StatusBadge>
                     </td>
                     {canAllocate && (

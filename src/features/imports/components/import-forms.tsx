@@ -36,7 +36,6 @@ export function BulkImportUploadForm({
         return;
       }
       router.push(`/dashboard/imports?batchId=${json.data.batch.id}`);
-      router.refresh();
     } catch {
       setError("Network error. Please retry.");
     } finally {

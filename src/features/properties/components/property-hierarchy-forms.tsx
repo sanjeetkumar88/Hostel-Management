@@ -65,6 +65,9 @@ export function AddBlockOrFloorForm({
 }) {
   const router = useRouter();
   const [buildingId, setBuildingId] = useState(buildings[0]?.id ?? "");
+  const effectiveBuildingId = buildings.some((b) => b.id === buildingId)
+    ? buildingId
+    : (buildings[0]?.id ?? "");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -79,7 +82,7 @@ export function AddBlockOrFloorForm({
       const res = await fetch(`/api/v1/properties/${propertyId}/${kind}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buildingId, name, sortOrder: 0 }),
+        body: JSON.stringify({ buildingId: effectiveBuildingId, name, sortOrder: 0 }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -98,7 +101,7 @@ export function AddBlockOrFloorForm({
       {error && <p className="w-full text-xs text-rose-700">{error}</p>}
       <select
         aria-label="Select building"
-        value={buildingId}
+        value={effectiveBuildingId}
         onChange={(e) => setBuildingId(e.target.value)}
         className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
       >
@@ -216,7 +219,11 @@ export function AddRoomForm({
 }) {
   const router = useRouter();
   const [floorId, setFloorId] = useState(floors[0]?.id ?? "");
+  const effectiveFloorId = floors.some((f) => f.id === floorId) ? floorId : (floors[0]?.id ?? "");
   const [roomTypeId, setRoomTypeId] = useState(roomTypes[0]?.id ?? "");
+  const effectiveRoomTypeId = roomTypes.some((rt) => rt.id === roomTypeId)
+    ? roomTypeId
+    : (roomTypes[0]?.id ?? "");
   const [roomNumber, setRoomNumber] = useState("");
   const [physicalCapacity, setPhysicalCapacity] = useState(
     String(roomTypes[0]?.defaultCapacity ?? 2),
@@ -238,8 +245,8 @@ export function AddRoomForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          floorId,
-          ...(roomTypeId ? { roomTypeId } : {}),
+          floorId: effectiveFloorId,
+          ...(effectiveRoomTypeId ? { roomTypeId: effectiveRoomTypeId } : {}),
           roomNumber,
           physicalCapacity: Number(physicalCapacity),
           baseMonthlyRate,
@@ -262,7 +269,7 @@ export function AddRoomForm({
       {error && <p className="text-xs text-rose-700 sm:col-span-3 lg:col-span-6">{error}</p>}
       <select
         aria-label="Floor"
-        value={floorId}
+        value={effectiveFloorId}
         onChange={(e) => setFloorId(e.target.value)}
         className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
       >
@@ -274,7 +281,7 @@ export function AddRoomForm({
       </select>
       <select
         aria-label="Room Type"
-        value={roomTypeId}
+        value={effectiveRoomTypeId}
         onChange={(e) => setRoomTypeId(e.target.value)}
         className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
       >
@@ -332,6 +339,7 @@ export function AddBedForm({
 }) {
   const router = useRouter();
   const [roomId, setRoomId] = useState(rooms[0]?.id ?? "");
+  const effectiveRoomId = rooms.some((r) => r.id === roomId) ? roomId : (rooms[0]?.id ?? "");
   const [bedCode, setBedCode] = useState("");
   const [monthlyRate, setMonthlyRate] = useState(rooms[0]?.baseMonthlyRate ?? "8500.00");
   const [error, setError] = useState<string | null>(null);
@@ -347,7 +355,7 @@ export function AddBedForm({
       const res = await fetch(`/api/v1/properties/${propertyId}/beds`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roomId, bedCode, monthlyRate, isSellable: true }),
+        body: JSON.stringify({ roomId: effectiveRoomId, bedCode, monthlyRate, isSellable: true }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -366,7 +374,7 @@ export function AddBedForm({
       {error && <p className="text-xs text-rose-700 sm:col-span-4">{error}</p>}
       <select
         aria-label="Room"
-        value={roomId}
+        value={effectiveRoomId}
         onChange={(e) => setRoomId(e.target.value)}
         className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
       >
