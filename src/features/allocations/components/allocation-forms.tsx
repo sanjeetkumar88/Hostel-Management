@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 export function AllocateBedForm({
@@ -213,6 +213,7 @@ export function TransferBedControl({
   vacantBeds: Array<{ id: string; bedCode: string }>;
 }) {
   const router = useRouter();
+  const [isRefreshing, startTransition] = useTransition();
   const [targetBedId, setTargetBedId] = useState(vacantBeds[0]?.id ?? "");
   const effectiveTargetBedId = vacantBeds.some((b) => b.id === targetBedId)
     ? targetBedId
@@ -236,7 +237,9 @@ export function TransferBedControl({
           reason: "Operator-initiated bed transfer",
         }),
       });
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     } finally {
       setPending(false);
     }
@@ -259,10 +262,10 @@ export function TransferBedControl({
       <button
         type="button"
         onClick={onTransfer}
-        disabled={pending}
+        disabled={pending || isRefreshing}
         className="rounded bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
       >
-        {pending ? "..." : "Transfer"}
+        {pending || isRefreshing ? "..." : "Transfer"}
       </button>
     </div>
   );
@@ -280,6 +283,7 @@ export function CheckoutSettleControl({
   stayStatus: string;
 }) {
   const router = useRouter();
+  const [isRefreshing, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [damageDeducted, setDamageDeducted] = useState("0.00");
   const [refundAmount, setRefundAmount] = useState("0.00");
@@ -330,7 +334,9 @@ export function CheckoutSettleControl({
       }
 
       setOpen(false);
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     } catch {
       setError("Network error. Please retry.");
     } finally {
@@ -393,10 +399,10 @@ export function CheckoutSettleControl({
           <div className="flex gap-1.5">
             <button
               type="submit"
-              disabled={pending}
+              disabled={pending || isRefreshing}
               className="rounded bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
             >
-              {pending ? "Settling..." : "Confirm Checkout"}
+              {pending || isRefreshing ? "Settling..." : "Confirm Checkout"}
             </button>
             <button
               type="button"

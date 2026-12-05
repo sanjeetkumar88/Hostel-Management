@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 export function OnboardResidentForm({
@@ -141,6 +141,7 @@ export function ResidentKycDocumentControl({
   residentName: string;
 }) {
   const router = useRouter();
+  const [isRefreshing, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [docType, setDocType] = useState<"id_proof" | "agreement" | "other">("id_proof");
   const [verificationStatus, setVerificationStatus] = useState<"pending" | "verified" | "rejected">("verified");
@@ -207,7 +208,9 @@ export function ResidentKycDocumentControl({
       setDocRef("");
       setFile(null);
       setOpen(false);
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     } catch {
       setError("Network error. Please retry.");
     } finally {
@@ -268,10 +271,10 @@ export function ResidentKycDocumentControl({
           <div className="flex gap-1.5">
             <button
               type="submit"
-              disabled={pending}
+              disabled={pending || isRefreshing}
               className="rounded bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
-              {pending ? "Saving..." : "Save KYC"}
+              {pending || isRefreshing ? "Saving..." : "Save KYC"}
             </button>
             <button
               type="button"

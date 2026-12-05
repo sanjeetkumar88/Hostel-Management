@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 export function OccupancyFilterBar({
@@ -62,6 +62,7 @@ export function BedStatusSelect({
   currentStatus: string;
 }) {
   const router = useRouter();
+  const [isRefreshing, startTransition] = useTransition();
   const [pending, setPending] = useState(false);
 
   if (currentStatus === "occupied" || currentStatus === "reserved") {
@@ -76,7 +77,9 @@ export function BedStatusSelect({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: nextStatus }),
       });
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     } finally {
       setPending(false);
     }
@@ -86,7 +89,7 @@ export function BedStatusSelect({
     <select
       aria-label="Change bed status"
       value={currentStatus}
-      disabled={pending}
+      disabled={pending || isRefreshing}
       onChange={(e) => onStatusChange(e.target.value)}
       className="mt-2 w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
     >
