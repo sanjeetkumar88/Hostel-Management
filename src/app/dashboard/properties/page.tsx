@@ -60,7 +60,7 @@ export default async function PropertiesPage() {
                   <tr key={prop.id}>
                     <td className="py-3 pr-4 font-medium text-slate-900">
                       <Link
-                        href={`/dashboard/occupancy?propertyId=${prop.id}`}
+                        href={`/dashboard/properties/${prop.id}`}
                         className="text-indigo-600 hover:underline"
                       >
                         {prop.name}

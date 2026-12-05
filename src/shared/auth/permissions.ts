@@ -32,6 +32,9 @@ export type Permission =
   | "tickets:manage"
   | "staff:read"
   | "staff:write"
+  | "notifications:read"
+  | "notifications:write"
+  | "org:export"
   | "reports:read"
   | "reports:export";
 
@@ -62,6 +65,9 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "tickets:manage",
     "staff:read",
     "staff:write",
+    "notifications:read",
+    "notifications:write",
+    "org:export",
     "reports:read",
     "reports:export",
   ],
@@ -85,6 +91,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "tickets:manage",
     "staff:read",
     "staff:write",
+    "notifications:read",
+    "notifications:write",
     "reports:read",
   ],
   warden: [

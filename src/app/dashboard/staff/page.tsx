@@ -3,6 +3,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
 import { DashboardShell } from "@/components/ui/dashboard-shell";
 import { InviteStaffForm, RevokeStaffButton } from "@/features/staff/components/staff-controls";
+import { propertyService } from "@/modules/properties";
 import { staffService } from "@/modules/staff";
 import { hasPermission } from "@/shared/auth/permissions";
 import { requireAuth } from "@/shared/auth/session-context";
@@ -17,7 +18,10 @@ export default async function StaffPage() {
     redirect("/login");
   }
 
-  const { items } = await staffService.listStaff(auth, { page: 1, limit: 50 });
+  const [{ items }, propsResult] = await Promise.all([
+    staffService.listStaff(auth, { page: 1, limit: 50 }),
+    propertyService.listProperties(auth, { page: 1, limit: 100, includeArchived: false }),
+  ]);
   const canWrite = hasPermission(auth.role, "staff:write");
 
   return (
@@ -32,7 +36,9 @@ export default async function StaffPage() {
           title="Invite Staff Member"
           description="Revoking access immediately invalidates all active JWT sessions."
         >
-          <InviteStaffForm />
+          <InviteStaffForm
+            properties={propsResult.items.map((p) => ({ id: p.id, name: p.name, code: p.code }))}
+          />
         </Panel>
       )}
 

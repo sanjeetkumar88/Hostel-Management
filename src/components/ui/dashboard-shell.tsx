@@ -14,7 +14,14 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/properties", label: "Properties", permission: "properties:read" },
   { href: "/dashboard/occupancy", label: "Rooms & Beds", permission: "beds:read" },
+  { href: "/dashboard/residents", label: "Residents", permission: "residents:read" },
+  { href: "/dashboard/allocations", label: "Allocations", permission: "beds:read" },
+  { href: "/dashboard/imports", label: "Bulk Import", permission: "residents:write" },
+  { href: "/dashboard/finance", label: "Finance", permission: "billing:read" },
+  { href: "/dashboard/maintenance", label: "Maintenance", permission: "tickets:read" },
+  { href: "/dashboard/announcements", label: "Announcements", permission: "notifications:read" },
   { href: "/dashboard/staff", label: "Staff & Access", permission: "staff:read" },
+  { href: "/dashboard/settings", label: "Settings", permission: "org:read" },
 ];
 
 export function DashboardShell({

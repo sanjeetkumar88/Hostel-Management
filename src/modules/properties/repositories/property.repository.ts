@@ -170,12 +170,17 @@ export class PropertyRepository {
 
   async getHierarchy(organizationId: string, propertyId: string) {
     const db = getDb();
-    const [bldgRows, floorRows] = await Promise.all([
+    const [bldgRows, blockRows, floorRows] = await Promise.all([
       db
         .select()
         .from(buildings)
         .where(and(eq(buildings.organizationId, organizationId), eq(buildings.propertyId, propertyId)))
         .orderBy(asc(buildings.sortOrder), asc(buildings.name)),
+      db
+        .select()
+        .from(blocks)
+        .where(and(eq(blocks.organizationId, organizationId), eq(blocks.propertyId, propertyId)))
+        .orderBy(asc(blocks.sortOrder), asc(blocks.name)),
       db
         .select()
         .from(floors)
@@ -185,6 +190,7 @@ export class PropertyRepository {
 
     return bldgRows.map((b) => ({
       ...b,
+      blocks: blockRows.filter((blk) => blk.buildingId === b.id),
       floors: floorRows.filter((f) => f.buildingId === b.id),
     }));
   }
