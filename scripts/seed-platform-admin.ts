@@ -5,7 +5,10 @@ import { platformAdmins } from "../src/infrastructure/database/schema";
 
 async function seedPlatformAdmin() {
   const email = (process.env.PLATFORM_ADMIN_EMAIL ?? "superadmin@hostelos.in").toLowerCase().trim();
-  const password = process.env.PLATFORM_ADMIN_PASSWORD ?? "ChangeMeSuperAdmin123!";
+  const password = process.env.PLATFORM_ADMIN_PASSWORD;
+  if (!password || (process.env.NODE_ENV === "production" && password === "ChangeMeSuperAdmin123!")) {
+    throw new Error("PLATFORM_ADMIN_PASSWORD must be explicitly set to a strong non-default password");
+  }
   const fullName = process.env.PLATFORM_ADMIN_NAME ?? "Platform Super Admin";
 
   const db = getDb();

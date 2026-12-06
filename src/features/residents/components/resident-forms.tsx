@@ -158,6 +158,15 @@ export function ResidentKycDocumentControl({
       let s3Key = docRef.trim() ? `${organizationId}/residents/${residentId}/${docRef.trim()}` : "";
 
       if (file) {
+        if (file.size > 5 * 1024 * 1024) {
+          setError("File exceeds the 5 MB limit.");
+          return;
+        }
+        const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+        if (!["pdf", "jpg", "jpeg", "png"].includes(ext)) {
+          setError("Only PDF, JPG, and PNG files are allowed.");
+          return;
+        }
         const sigRes = await fetch(`/api/v1/residents/${residentId}/documents/upload-signature`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -172,7 +181,8 @@ export function ResidentKycDocumentControl({
             fd.append("api_key", sig.apiKey);
             fd.append("timestamp", String(sig.timestamp));
             fd.append("signature", sig.signature);
-            fd.append("folder", sig.folder);
+            fd.append("public_id", sig.publicId);
+            fd.append("allowed_formats", (sig.allowedFormats ?? ["pdf", "jpg", "jpeg", "png"]).join(","));
             fd.append("type", "authenticated");
             const cloudRes = await fetch(sig.uploadUrl, { method: "POST", body: fd });
             if (cloudRes.ok) {
@@ -198,6 +208,7 @@ export function ResidentKycDocumentControl({
           docType,
           s3Key,
           verificationStatus,
+          ...(file ? { fileSizeBytes: file.size, mimeType: file.type } : {}),
         }),
       });
       const json = await res.json();
@@ -256,6 +267,7 @@ export function ResidentKycDocumentControl({
           </div>
           <input
             type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
             aria-label="Upload KYC file"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             className="block w-full text-xs text-slate-600"

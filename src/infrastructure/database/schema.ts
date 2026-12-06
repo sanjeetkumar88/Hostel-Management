@@ -1,3 +1,4 @@
+
 import {
   pgTable,
   uuid,
@@ -306,6 +307,10 @@ export const stays = pgTable(
     securityDepositAgreed: numeric("security_deposit_agreed", { precision: 12, scale: 2 })
       .notNull()
       .default("0.00"),
+    discountAmount: numeric("discount_amount", { precision: 12, scale: 2 })
+      .notNull()
+      .default("0.00"),
+    discountReason: varchar("discount_reason", { length: 255 }),
     currency: varchar("currency", { length: 3 }).notNull().default("INR"),
     keysIssued: boolean("keys_issued").notNull().default(false),
     rulesAcknowledged: boolean("rules_acknowledged").notNull().default(false),
@@ -479,6 +484,7 @@ export const invoices = pgTable(
     lateFeeTotal: numeric("late_fee_total", { precision: 12, scale: 2 }).notNull().default("0.00"),
     totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
     paidAmount: numeric("paid_amount", { precision: 12, scale: 2 }).notNull().default("0.00"),
+    lateFeeAppliedAt: timestamp("late_fee_applied_at", { withTimezone: true }),
     currency: varchar("currency", { length: 3 }).notNull().default("INR"),
     dueDate: date("due_date").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -794,5 +800,51 @@ export const idempotencyKeys = pgTable(
       table.endpoint,
       table.idempotencyKey,
     ),
+  ],
+);
+
+export const refreshTokens = pgTable(
+  "refresh_tokens",
+  {
+    jti: uuid("jti").primaryKey(),
+    organizationId: varchar("organization_id", { length: 64 }).notNull(),
+    userId: uuid("user_id").notNull(),
+    familyId: uuid("family_id").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_refresh_tokens_org_user").on(table.organizationId, table.userId),
+    index("idx_refresh_tokens_family").on(table.familyId),
+  ],
+);
+
+export const userRevocations = pgTable("user_revocations", {
+  userId: uuid("user_id").primaryKey(),
+  organizationId: varchar("organization_id", { length: 64 }).notNull(),
+  revokedBefore: integer("revoked_before").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const rateLimits = pgTable("rate_limits", {
+  key: varchar("key", { length: 255 }).primaryKey(),
+  attempts: integer("attempts").notNull().default(1),
+  windowResetAt: timestamp("window_reset_at", { withTimezone: true }).notNull(),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const invoiceSequences = pgTable(
+  "invoice_sequences",
+  {
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    fiscalYear: integer("fiscal_year").notNull(),
+    lastSeq: integer("last_seq").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("pk_invoice_sequences").on(table.organizationId, table.fiscalYear),
   ],
 );

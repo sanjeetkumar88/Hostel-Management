@@ -1,14 +1,14 @@
 import { logger } from "./config/logger";
-import { getRedis } from "./infrastructure/cache/redis";
+import { getPool } from "./infrastructure/database/connection";
 
 async function startWorker() {
-  const redis = getRedis();
-  await redis.connect();
-  logger.info("BullMQ worker process initialized and connected to Redis");
+  const pool = getPool();
+  await pool.query("SELECT 1");
+  logger.info("Background worker initialized and connected to PostgreSQL");
 
   const shutdown = async () => {
     logger.info("Shutting down worker gracefully...");
-    await redis.quit();
+    await pool.end();
     process.exit(0);
   };
 

@@ -1,5 +1,7 @@
+import { eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
-import { getRedis } from "@/infrastructure/cache/redis";
+import { getDb } from "@/infrastructure/database/connection";
+import { userRevocations } from "@/infrastructure/database/schema";
 import { AuthenticationError, AuthorizationError } from "@/shared/errors/app-error";
 import { verifyAccessToken } from "./jwt";
 import { hasPermission, type Permission, type Role } from "./permissions";
@@ -16,18 +18,6 @@ export interface AuthContext {
   role: Role;
   propertyScopeType: "all" | "selected";
   propertyIds: string[];
-}
-
-export function refreshTokenRedisKey(jti: string): string {
-  return `refresh:${jti}`;
-}
-
-export function userTokensRedisKey(organizationId: string, userId: string): string {
-  return `org:${organizationId}:user_tokens:${userId}`;
-}
-
-export function userRevokedBeforeKey(organizationId: string, userId: string): string {
-  return `org:${organizationId}:revoked_before:${userId}`;
 }
 
 async function extractAccessToken(): Promise<string | null> {
@@ -53,13 +43,15 @@ export async function requireAuth(requiredPermission?: Permission): Promise<Auth
     throw new AuthenticationError("Invalid or expired access token");
   }
 
-  const redis = getRedis();
-  if (redis.status === "wait") {
-    await redis.connect();
-  }
+  const db = getDb();
+  const revRows = await db
+    .select({ revokedBefore: userRevocations.revokedBefore })
+    .from(userRevocations)
+    .where(eq(userRevocations.userId, claims.sub))
+    .limit(1);
 
-  const revokedBefore = await redis.get(userRevokedBeforeKey(claims.orgId, claims.sub));
-  if (revokedBefore && claims.iat !== undefined && claims.iat <= Number(revokedBefore)) {
+  const revokedBefore = revRows[0]?.revokedBefore;
+  if (revokedBefore !== undefined && claims.iat !== undefined && claims.iat <= revokedBefore) {
     throw new AuthenticationError("Session has been revoked");
   }
 

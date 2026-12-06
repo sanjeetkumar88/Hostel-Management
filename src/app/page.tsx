@@ -185,12 +185,12 @@ export default function HomePage() {
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                      Command Center Preview
+                      Sample Command Center Preview
                     </p>
-                    <p className="text-sm font-bold text-slate-900">Sunrise Residency · 3 Properties</p>
+                    <p className="text-sm font-bold text-slate-900">Sunrise Residency (Sample Data)</p>
                   </div>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                    Live Sync
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                    Illustrative
                   </span>
                 </div>
 

@@ -51,3 +51,12 @@ export class ExternalServiceError extends AppError {
     super(502, "EXTERNAL_PROVIDER_ERROR", message);
   }
 }
+
+export class RateLimitError extends AppError {
+  constructor(
+    public readonly retryAfterSeconds: number,
+    message = "Too many requests. Please wait before trying again.",
+  ) {
+    super(429, "RATE_LIMIT_EXCEEDED", message, { retryAfterSeconds });
+  }
+}

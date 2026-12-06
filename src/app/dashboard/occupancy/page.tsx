@@ -1,17 +1,23 @@
+import { and, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { StatusBadge } from "@/components/ui/badge";
 import { Panel, StatCard } from "@/components/ui/card";
 import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { VisualOccupancyBoard } from "@/features/occupancy/components/occupancy-board";
+import { OccupancyFilterBar } from "@/features/occupancy/components/occupancy-controls";
+import { getDb } from "@/infrastructure/database/connection";
 import {
-  BedStatusSelect,
-  OccupancyFilterBar,
-} from "@/features/occupancy/components/occupancy-controls";
+  bedAllocations,
+  beds,
+  floors,
+  residents,
+  rooms,
+  stays,
+} from "@/infrastructure/database/schema";
 import { bedService } from "@/modules/beds";
 import type { BedStatus } from "@/modules/beds/validators/bed.validator";
 import { propertyService } from "@/modules/properties";
 import { hasPermission } from "@/shared/auth/permissions";
 import { requireAuth } from "@/shared/auth/session-context";
-import { formatINR } from "@/shared/utils/format";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +51,60 @@ export default async function OccupancyPage({
       })
     : null;
 
+  // Enrich with floor/room & active resident name for the Visual Occupancy Board
+  const db = getDb();
+  const boardBeds = selectedPropertyId
+    ? await db
+        .select({
+          id: beds.id,
+          bedCode: beds.bedCode,
+          status: beds.status,
+          isSellable: beds.isSellable,
+          monthlyRate: beds.monthlyRate,
+          roomNumber: rooms.roomNumber,
+          floorName: floors.name,
+        })
+        .from(beds)
+        .innerJoin(rooms, eq(beds.roomId, rooms.id))
+        .innerJoin(floors, eq(rooms.floorId, floors.id))
+        .where(
+          and(
+            eq(beds.organizationId, auth.organizationId),
+            eq(beds.propertyId, selectedPropertyId),
+            ...(selectedStatus ? [eq(beds.status, selectedStatus)] : []),
+          ),
+        )
+    : [];
+
+  const activeResidentMap = new Map<string, { fullName: string; phone: string }>();
+  if (selectedPropertyId) {
+    const activeAllocs = await db
+      .select({
+        bedId: bedAllocations.bedId,
+        fullName: residents.fullName,
+        phone: residents.phone,
+      })
+      .from(bedAllocations)
+      .innerJoin(stays, eq(bedAllocations.stayId, stays.id))
+      .innerJoin(residents, eq(stays.residentId, residents.id))
+      .where(
+        and(
+          eq(bedAllocations.organizationId, auth.organizationId),
+          eq(bedAllocations.propertyId, selectedPropertyId),
+          inArray(bedAllocations.status, ["active"]),
+        ),
+      );
+    for (const a of activeAllocs) {
+      activeResidentMap.set(a.bedId, { fullName: a.fullName, phone: a.phone });
+    }
+  }
+
+  const enrichedTiles = boardBeds.map((b) => ({
+    ...b,
+    residentName: activeResidentMap.get(b.id)?.fullName ?? null,
+    residentPhone: activeResidentMap.get(b.id)?.phone ?? null,
+  }));
+
   const canWriteBeds = hasPermission(auth.role, "beds:write");
 
   return (
@@ -52,11 +112,13 @@ export default async function OccupancyPage({
       auth={auth}
       activePath="/dashboard/occupancy"
       title="Room & Bed Occupancy Board"
-      subtitle="Physical capacity vs. sellable bed availability with clear state labels."
+      subtitle="Floor & room grid showing physical vs. sellable capacity with icon, text, and color."
     >
       {propsResult.items.length === 0 ? (
         <Panel title="No Properties Found">
-          <p className="text-sm text-slate-600">Create a property first to manage rooms and beds.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Create a property first to manage rooms and beds.
+          </p>
         </Panel>
       ) : (
         <>
@@ -85,8 +147,8 @@ export default async function OccupancyPage({
           </div>
 
           <Panel
-            title="Bed Inventory"
-            description="Status is always paired with text labels for accessibility."
+            title="Visual Floor & Room Grid"
+            description="Click any bed tile to inspect resident details or trigger quick actions."
             actions={
               <OccupancyFilterBar
                 properties={propsResult.items.map((p) => ({ id: p.id, name: p.name, code: p.code }))}
@@ -95,38 +157,12 @@ export default async function OccupancyPage({
               />
             }
           >
-            {!bedResult || bedResult.items.length === 0 ? (
+            {enrichedTiles.length === 0 ? (
               <p className="py-8 text-center text-sm text-slate-500">
                 No beds match the selected filters.
               </p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                {bedResult.items.map((bed) => (
-                  <div
-                    key={bed.id}
-                    className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-sm font-bold text-slate-900">
-                          {bed.bedCode}
-                        </span>
-                        <StatusBadge variant={bed.status as BedStatus} />
-                      </div>
-                      <p className="mt-2 text-sm font-semibold text-slate-700">
-                        {formatINR(bed.monthlyRate)}
-                        <span className="text-xs font-normal text-slate-500">/mo</span>
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {bed.isSellable ? "Sellable" : "Not sellable"}
-                      </p>
-                    </div>
-                    {canWriteBeds && (
-                      <BedStatusSelect bedId={bed.id} currentStatus={bed.status} />
-                    )}
-                  </div>
-                ))}
-              </div>
+              <VisualOccupancyBoard beds={enrichedTiles} canWriteBeds={canWriteBeds} />
             )}
           </Panel>
         </>

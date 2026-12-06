@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/shared/auth/session-context";
 import { executeIdempotent } from "@/shared/http/idempotency";
-import { handleRouteError, paginatedResponse } from "@/shared/response/api-response";
+import { handleRouteError, okResponse, paginatedResponse } from "@/shared/response/api-response";
 import { BillingService } from "../services/billing.service";
 import {
+  applyLateFeesSchema,
   listInvoicesQuerySchema,
   runBillingCycleSchema,
 } from "../validators/billing.validator";
@@ -45,6 +46,20 @@ export class BillingController {
           },
         };
       });
+    } catch (error) {
+      return handleRouteError(error);
+    }
+  };
+
+  applyLateFees = async (req: NextRequest) => {
+    try {
+      const ctx = await requireAuth("billing:write");
+      const body = applyLateFeesSchema.parse(await req.json());
+      const result = await this.billingService.applyOverdueLateFees(ctx, body);
+      return okResponse(
+        result,
+        `Applied late fees to ${result.updatedCount} overdue invoice(s)`,
+      );
     } catch (error) {
       return handleRouteError(error);
     }

@@ -76,6 +76,13 @@ export class ResidentService {
       throw new BusinessRuleError("Document storage key must be scoped to organization and resident");
     }
 
+    if (input.s3Key.includes(".")) {
+      const ext = input.s3Key.split(".").pop()?.toLowerCase() ?? "";
+      if (!["pdf", "jpg", "jpeg", "png"].includes(ext)) {
+        throw new BusinessRuleError("Only PDF, JPG, and PNG documents are permitted");
+      }
+    }
+
     const doc = await this.residentRepo.addDocument({
       organizationId: ctx.organizationId,
       residentId,

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel, StatCard } from "@/components/ui/card";
 import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { ResidentLedgerStatement } from "@/features/finance/components/resident-statement";
 import {
   ApprovePaymentButton,
   CollectOfflinePaymentForm,
@@ -116,6 +117,15 @@ export default async function FinancePage({
           description="Creates a live Razorpay order and opens Razorpay Checkout for UPI, Card, or NetBanking."
         >
           <CollectOnlineRazorpayForm stays={activeStays} />
+        </Panel>
+      )}
+
+      {activeStays.length > 0 && (
+        <Panel
+          title="Resident Ledger Statement"
+          description="Running balance across rent charges, payments, security deposits, and deductions."
+        >
+          <ResidentLedgerStatement stays={activeStays} />
         </Panel>
       )}
 

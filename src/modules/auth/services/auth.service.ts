@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
-import { getRedis } from "@/infrastructure/cache/redis";
+import { and, eq, isNull } from "drizzle-orm";
+import { getDb } from "@/infrastructure/database/connection";
+import { refreshTokens, userRevocations } from "@/infrastructure/database/schema";
 import { auditService } from "@/modules/audit";
 import { AuthenticationError } from "@/shared/errors/app-error";
 import {
@@ -10,9 +12,6 @@ import {
 } from "@/shared/auth/jwt";
 import {
   REFRESH_TTL_SECONDS,
-  refreshTokenRedisKey,
-  userRevokedBeforeKey,
-  userTokensRedisKey,
   type AuthContext,
 } from "@/shared/auth/session-context";
 import type { Role } from "@/shared/auth/permissions";
@@ -64,6 +63,13 @@ export class AuthService {
   }
 
   async login(input: LoginInput): Promise<{ tokens: TokenPair; context: AuthContext }> {
+    if (
+      process.env.NODE_ENV === "production" &&
+      input.password === "ChangeMeSuperAdmin123!"
+    ) {
+      throw new AuthenticationError("Default seed password is disabled in production");
+    }
+
     // 1. Check Platform Super Admin first
     const platformAdmin = await this.authRepo.findPlatformAdminByEmail(input.email);
     if (platformAdmin) {
@@ -144,19 +150,25 @@ export class AuthService {
       throw new AuthenticationError("Invalid or expired refresh token");
     }
 
-    const redis = getRedis();
-    if (redis.status === "wait") await redis.connect();
+    const db = getDb();
+    const existingRows = await db
+      .select()
+      .from(refreshTokens)
+      .where(and(eq(refreshTokens.jti, claims.jti), isNull(refreshTokens.revokedAt)))
+      .limit(1);
 
-    const storedRaw = await redis.get(refreshTokenRedisKey(claims.jti));
-    if (!storedRaw) {
-      // Reuse or revoked token: invalidate all tokens for this user immediately
+    const stored = existingRows[0];
+    if (!stored || stored.expiresAt < new Date()) {
+      // Reuse or revoked/expired token: invalidate all tokens for this user immediately
       await this.revokeAllUserSessions(claims.orgId, claims.sub);
       throw new AuthenticationError("Refresh token reuse detected or session revoked");
     }
 
     // Consume old refresh token (one-time rotation)
-    await redis.del(refreshTokenRedisKey(claims.jti));
-    await redis.srem(userTokensRedisKey(claims.orgId, claims.sub), claims.jti);
+    await db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(eq(refreshTokens.jti, claims.jti));
 
     if (claims.orgId === "platform") {
       const admin = await this.authRepo.findPlatformAdminById(claims.sub);
@@ -218,46 +230,53 @@ export class AuthService {
   }
 
   async logout(ctx: AuthContext, refreshToken?: string): Promise<void> {
-    const redis = getRedis();
-    if (redis.status === "wait") await redis.connect();
+    const db = getDb();
 
     if (refreshToken) {
       try {
         const claims = await verifyRefreshToken(refreshToken);
-        await redis.del(refreshTokenRedisKey(claims.jti));
-        await redis.srem(userTokensRedisKey(ctx.organizationId, ctx.userId), claims.jti);
+        await db
+          .update(refreshTokens)
+          .set({ revokedAt: new Date() })
+          .where(eq(refreshTokens.jti, claims.jti));
       } catch {
         // Ignore invalid refresh token during logout
       }
     }
 
     const nowEpoch = Math.floor(Date.now() / 1000);
-    await redis.set(
-      userRevokedBeforeKey(ctx.organizationId, ctx.userId),
-      String(nowEpoch),
-      "EX",
-      REFRESH_TTL_SECONDS,
-    );
+    await db
+      .insert(userRevocations)
+      .values({
+        userId: ctx.userId,
+        organizationId: ctx.organizationId,
+        revokedBefore: nowEpoch,
+      })
+      .onConflictDoUpdate({
+        target: userRevocations.userId,
+        set: { revokedBefore: nowEpoch, updatedAt: new Date() },
+      });
   }
 
   async revokeAllUserSessions(organizationId: string, userId: string): Promise<void> {
-    const redis = getRedis();
-    if (redis.status === "wait") await redis.connect();
-
-    const setKey = userTokensRedisKey(organizationId, userId);
-    const tokenIds = await redis.smembers(setKey);
-    if (tokenIds.length > 0) {
-      await redis.del(...tokenIds.map(refreshTokenRedisKey));
-    }
-    await redis.del(setKey);
+    const db = getDb();
+    await db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
 
     const nowEpoch = Math.floor(Date.now() / 1000);
-    await redis.set(
-      userRevokedBeforeKey(organizationId, userId),
-      String(nowEpoch),
-      "EX",
-      REFRESH_TTL_SECONDS,
-    );
+    await db
+      .insert(userRevocations)
+      .values({
+        userId,
+        organizationId,
+        revokedBefore: nowEpoch,
+      })
+      .onConflictDoUpdate({
+        target: userRevocations.userId,
+        set: { revokedBefore: nowEpoch, updatedAt: new Date() },
+      });
   }
 
   private async issueTokenPair(
@@ -291,18 +310,14 @@ export class AuthService {
       }),
     ]);
 
-    const redis = getRedis();
-    if (redis.status === "wait") await redis.connect();
-
-    await redis.set(
-      refreshTokenRedisKey(refreshJti),
-      JSON.stringify({ userId: data.userId, organizationId: data.organizationId, familyId }),
-      "EX",
-      REFRESH_TTL_SECONDS,
-    );
-    const setKey = userTokensRedisKey(data.organizationId, data.userId);
-    await redis.sadd(setKey, refreshJti);
-    await redis.expire(setKey, REFRESH_TTL_SECONDS);
+    const db = getDb();
+    await db.insert(refreshTokens).values({
+      jti: refreshJti,
+      organizationId: data.organizationId,
+      userId: data.userId,
+      familyId,
+      expiresAt: new Date(Date.now() + REFRESH_TTL_SECONDS * 1000),
+    });
 
     return { accessToken, refreshToken };
   }

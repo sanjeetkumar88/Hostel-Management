@@ -146,11 +146,6 @@ export class SettlementRepository {
         }
       }
 
-      // Fallback to agreed deposit if deposit_received wasn't separately posted yet
-      if (depositHeldPaise === 0 && toPaise(stay.securityDepositAgreed) > 0) {
-        depositHeldPaise = toPaise(stay.securityDepositAgreed);
-      }
-
       const unpaidDuesPaise = Math.max(0, chargesPaise - paymentsPaise);
       const damageDeductedPaise = toPaise(input.damageDeducted);
       const refundAmountPaise = toPaise(input.refundAmount);

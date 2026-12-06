@@ -23,6 +23,15 @@ export const registerDocumentSchema = z
     docType: z.enum(["id_proof", "agreement", "other"]),
     s3Key: z.string().trim().min(5).max(500),
     verificationStatus: z.enum(["pending", "verified", "rejected"]).default("pending"),
+    fileSizeBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(5 * 1024 * 1024, "Document must be 5 MB or smaller")
+      .optional(),
+    mimeType: z
+      .enum(["application/pdf", "image/jpeg", "image/png"])
+      .optional(),
   })
   .strict();
 

@@ -16,20 +16,6 @@ services:
       timeout: 5s
       retries: 5
 
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: redis-server --appendonly yes
-    volumes:
-      - redis_data_prod:/data
-    networks:
-      - internal
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-
   app:
     build:
       context: .
@@ -43,8 +29,6 @@ services:
       - internal
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     deploy:
       resources:
@@ -64,8 +48,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     deploy:
       resources:
         limits:
@@ -77,4 +59,3 @@ networks:
 
 volumes:
   postgres_data_prod:
-  redis_data_prod:

@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
-import type { SignedUploadParams, StoragePort } from "./storage.port";
+import {
+  ALLOWED_DOCUMENT_FORMATS,
+  MAX_DOCUMENT_SIZE_BYTES,
+  type SignedUploadParams,
+  type StoragePort,
+} from "./storage.port";
 
 export class CloudinaryStorageAdapter implements StoragePort {
   constructor(
@@ -10,8 +15,9 @@ export class CloudinaryStorageAdapter implements StoragePort {
 
   createSignedUpload(publicId: string): SignedUploadParams {
     const timestamp = Math.floor(Date.now() / 1000);
+    const allowedFormatsStr = ALLOWED_DOCUMENT_FORMATS.join(",");
     // Cloudinary signature: alphabetical sorted params + apiSecret
-    const toSign = `public_id=${publicId}&timestamp=${timestamp}&type=authenticated${this.apiSecret}`;
+    const toSign = `allowed_formats=${allowedFormatsStr}&public_id=${publicId}&timestamp=${timestamp}&type=authenticated${this.apiSecret}`;
     const signature = crypto.createHash("sha1").update(toSign).digest("hex");
 
     return {
@@ -22,6 +28,8 @@ export class CloudinaryStorageAdapter implements StoragePort {
       signature,
       apiKey: this.apiKey,
       accessType: "authenticated",
+      allowedFormats: ALLOWED_DOCUMENT_FORMATS,
+      maxFileSizeBytes: MAX_DOCUMENT_SIZE_BYTES,
     };
   }
 
@@ -43,6 +51,8 @@ export class MockStorageAdapter implements StoragePort {
       signature: "mock-signature",
       apiKey: "mock-key",
       accessType: "authenticated",
+      allowedFormats: ALLOWED_DOCUMENT_FORMATS,
+      maxFileSizeBytes: MAX_DOCUMENT_SIZE_BYTES,
     };
   }
 
