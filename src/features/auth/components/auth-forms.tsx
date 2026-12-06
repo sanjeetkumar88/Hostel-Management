@@ -8,6 +8,7 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [dpdpConsent, setDpdpConsent] = useState(true);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -15,6 +16,10 @@ export function LoginForm() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!dpdpConsent) {
+      setError("Please accept the DPDPA 2023 data processing notice to continue.");
+      return;
+    }
     setPending(true);
     try {
       const res = await fetch("/api/v1/auth/login", {
@@ -47,72 +52,94 @@ export function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       {error && (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+        >
           {error}
         </div>
       )}
       <div>
-        <label htmlFor="email" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
+        <label htmlFor="email" className="sr-only">
           Email address
         </label>
         <input
           id="email"
           name="email"
           type="email"
+          placeholder="Email"
           autoFocus
           autoComplete="email"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="block min-h-[46px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
         />
       </div>
-      <div>
-        <div className="flex items-center justify-between">
-          <label htmlFor="password" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
-            Password
-          </label>
-          <button
-            type="button"
-            onClick={() => setForgotOpen((v) => !v)}
-            className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-          >
-            Forgot password?
-          </button>
-        </div>
-        <div className="relative mt-1">
-          <input
-            id="password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 pr-16 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((v) => !v)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
-            className="absolute inset-y-0 right-1 my-1 rounded px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            {showPassword ? "Hide" : "Show"}
-          </button>
-        </div>
+      <div className="relative">
+        <label htmlFor="password" className="sr-only">
+          Password
+        </label>
+        <input
+          id="password"
+          name="password"
+          type={showPassword ? "text" : "password"}
+          placeholder="Password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="block min-h-[46px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 pr-16 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+        />
+        <button
+          type="button"
+          onClick={() => setShowPassword((v) => !v)}
+          aria-label={showPassword ? "Hide password" : "Show password"}
+          className="absolute inset-y-0 right-1.5 my-1.5 rounded px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-700"
+        >
+          {showPassword ? "Hide" : "Show"}
+        </button>
       </div>
-      {forgotOpen && (
-        <div role="status" className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
-          Contact your Hostel Administrator or Organization Owner to revoke and re-issue your staff/resident credentials, or reach platform support if you are an Owner.
-        </div>
-      )}
+
+      <label className="flex items-start gap-2.5 text-left text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+        <input
+          type="checkbox"
+          checked={dpdpConsent}
+          onChange={(e) => setDpdpConsent(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+        />
+        <span>
+          I allow <strong>HostelOS</strong> to process my personal data for hostel management under{" "}
+          <strong>DPDPA 2023</strong>.
+        </span>
+      </label>
+
       <button
         type="submit"
         disabled={pending}
-        className="min-h-[44px] w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50"
+        className="min-h-[46px] w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50"
       >
-        {pending ? "Signing in..." : "Sign in"}
+        {pending ? "Signing in..." : "Sign In"}
       </button>
+
+      <div className="text-center">
+        <button
+          type="button"
+          onClick={() => setForgotOpen((v) => !v)}
+          className="text-xs font-semibold text-slate-700 hover:text-indigo-600 hover:underline dark:text-slate-300 dark:hover:text-indigo-400"
+        >
+          Forgot password
+        </button>
+      </div>
+
+      {forgotOpen && (
+        <div
+          role="status"
+          className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-left text-xs text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
+        >
+          Contact your Hostel Administrator or Organization Owner to revoke and re-issue your staff/resident credentials, or reach platform support if you are an Owner.
+        </div>
+      )}
     </form>
   );
 }
