@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import {
   AllocateBedForm,
   CheckoutSettleControl,
@@ -62,12 +62,11 @@ export default async function AllocationsPage({
     : [{ items: [] }, { items: [] }, { items: [] }];
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/allocations"
-      title="Bed Allocations & Check-In"
-      subtitle="Atomic bed reservations, check-ins, and stay history."
-    >
+    <>
+      <PageHeader
+        title="Bed Allocations & Check-In"
+        subtitle="Atomic bed reservations, check-ins, and stay history."
+      />
       {canAllocate && selectedPropertyId && (
         <Panel
           title="Allocate or Reserve Bed"
@@ -166,6 +165,6 @@ export default async function AllocationsPage({
           </div>
         )}
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

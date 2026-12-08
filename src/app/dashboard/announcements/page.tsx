@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import { SendAnnouncementForm } from "@/features/notifications/components/announcement-form";
 import { notificationService } from "@/modules/notifications";
 import { hasPermission } from "@/shared/auth/permissions";
@@ -22,12 +22,11 @@ export default async function AnnouncementsPage() {
   const canSend = hasPermission(auth.role, "notifications:write");
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/announcements"
-      title="Announcements & Reminders"
-      subtitle="Deduplicated notices across In-App, Email, and WhatsApp with delivery tracking."
-    >
+    <>
+      <PageHeader
+        title="Announcements & Reminders"
+        subtitle="Deduplicated notices across In-App, Email, and WhatsApp with delivery tracking."
+      />
       {canSend && (
         <Panel title="Send Announcement">
           <SendAnnouncementForm />
@@ -59,6 +58,6 @@ export default async function AnnouncementsPage() {
           </div>
         )}
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

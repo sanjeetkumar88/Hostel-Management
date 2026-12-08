@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import {
   CreateTicketForm,
   TicketStatusSelect,
@@ -31,12 +31,11 @@ export default async function MaintenancePage() {
   const canManage = hasPermission(auth.role, "tickets:manage");
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/maintenance"
-      title="Maintenance & Complaints"
-      subtitle="Track repair requests, emergency escalations, and immutable resolution history."
-    >
+    <>
+      <PageHeader
+        title="Maintenance & Complaints"
+        subtitle="Track repair requests, emergency escalations, and immutable resolution history."
+      />
       {canCreate && (
         <Panel title="Submit Maintenance Ticket">
           <CreateTicketForm
@@ -99,6 +98,6 @@ export default async function MaintenancePage() {
           </div>
         )}
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

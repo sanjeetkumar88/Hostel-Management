@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import { ResidentKycDocumentControl } from "@/features/residents/components/resident-forms";
 import { ResidentOnboardingStepper } from "@/features/residents/components/resident-stepper";
 import { getDb } from "@/infrastructure/database/connection";
@@ -47,12 +47,11 @@ export default async function ResidentsPage() {
   const canWrite = hasPermission(auth.role, "residents:write");
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/residents"
-      title="Residents & Guided Onboarding"
-      subtitle="5-step onboarding with autosaved drafts, KYC verification, and bed assignment."
-    >
+    <>
+      <PageHeader
+        title="Residents & Guided Onboarding"
+        subtitle="5-step onboarding with autosaved drafts, KYC verification, and bed assignment."
+      />
       {canWrite && (
         <Panel
           title="Guided Resident Onboarding"
@@ -114,6 +113,6 @@ export default async function ResidentsPage() {
           </div>
         )}
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

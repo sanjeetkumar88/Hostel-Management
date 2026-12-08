@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Panel, StatCard } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import { VisualOccupancyBoard } from "@/features/occupancy/components/occupancy-board";
 import { OccupancyFilterBar } from "@/features/occupancy/components/occupancy-controls";
 import { getDb } from "@/infrastructure/database/connection";
@@ -108,12 +108,11 @@ export default async function OccupancyPage({
   const canWriteBeds = hasPermission(auth.role, "beds:write");
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/occupancy"
-      title="Room & Bed Occupancy Board"
-      subtitle="Floor & room grid showing physical vs. sellable capacity with icon, text, and color."
-    >
+    <>
+      <PageHeader
+        title="Room & Bed Occupancy Board"
+        subtitle="Floor & room grid showing physical vs. sellable capacity with icon, text, and color."
+      />
       {propsResult.items.length === 0 ? (
         <Panel title="No Properties Found">
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -167,6 +166,6 @@ export default async function OccupancyPage({
           </Panel>
         </>
       )}
-    </DashboardShell>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import { OrganizationSettingsForm } from "@/features/organizations/components/org-settings-form";
 import { organizationService } from "@/modules/organizations";
 import { hasPermission } from "@/shared/auth/permissions";
@@ -20,12 +20,11 @@ export default async function SettingsPage() {
   const canEdit = hasPermission(auth.role, "org:write");
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/settings"
-      title="Organization Settings"
-      subtitle="Configure organization name, accommodation mode, and timezone."
-    >
+    <>
+      <PageHeader
+        title="Organization Settings"
+        subtitle="Configure organization name, accommodation mode, and timezone."
+      />
       <Panel title="General Configuration" description={`Organization ID: ${org.id}`}>
         <OrganizationSettingsForm
           initialName={org.name}
@@ -34,6 +33,6 @@ export default async function SettingsPage() {
           canEdit={canEdit}
         />
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

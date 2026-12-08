@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel, StatCard } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import { ResidentLedgerStatement } from "@/features/finance/components/resident-statement";
 import {
   ApprovePaymentButton,
@@ -61,12 +61,11 @@ export default async function FinancePage({
     .map((a) => ({ stayId: a.stayId, residentName: a.residentName, bedCode: a.bedCode }));
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/finance"
-      title="Finance, Billing & Ledger"
-      subtitle="Cash vs. accrual views with security deposit liability strictly separated from revenue."
-    >
+    <>
+      <PageHeader
+        title="Finance, Billing & Ledger"
+        subtitle="Cash vs. accrual views with security deposit liability strictly separated from revenue."
+      />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Cash Collections"
@@ -290,6 +289,6 @@ export default async function FinancePage({
           </div>
         )}
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

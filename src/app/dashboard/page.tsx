@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Panel, StatCard } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import { getDb } from "@/infrastructure/database/connection";
 import {
   invoices,
@@ -138,12 +138,11 @@ export default async function DashboardPage() {
   ];
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard"
-      title={`${org.name} — Command Center`}
-      subtitle={`Scope: ${scopeLabel} · Refreshed ${refreshedAt} IST`}
-    >
+    <>
+      <PageHeader
+        title={`${org.name} — Command Center`}
+        subtitle={`Scope: ${scopeLabel} · Refreshed ${refreshedAt} IST`}
+      />
       {/* Needs Action Today */}
       <Panel
         title="Needs Action Today"
@@ -238,6 +237,6 @@ export default async function DashboardPage() {
           </div>
         )}
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

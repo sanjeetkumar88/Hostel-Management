@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import { InviteStaffForm, RevokeStaffButton } from "@/features/staff/components/staff-controls";
 import { propertyService } from "@/modules/properties";
 import { staffService } from "@/modules/staff";
@@ -25,12 +25,11 @@ export default async function StaffPage() {
   const canWrite = hasPermission(auth.role, "staff:write");
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/staff"
-      title="Staff & Task Access"
-      subtitle="Individual staff accounts with role-based and property-scoped permissions."
-    >
+    <>
+      <PageHeader
+        title="Staff & Task Access"
+        subtitle="Individual staff accounts with role-based and property-scoped permissions."
+      />
       {canWrite && (
         <Panel
           title="Invite Staff Member"
@@ -86,6 +85,6 @@ export default async function StaffPage() {
           </table>
         </div>
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

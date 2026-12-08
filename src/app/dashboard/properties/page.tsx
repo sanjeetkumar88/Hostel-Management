@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import { CreatePropertyForm } from "@/features/properties/components/property-forms";
 import { propertyService } from "@/modules/properties";
 import { hasPermission } from "@/shared/auth/permissions";
@@ -28,12 +28,11 @@ export default async function PropertiesPage() {
   const canWrite = hasPermission(auth.role, "properties:write");
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/properties"
-      title="Properties & Hierarchy"
-      subtitle="Configure properties, buildings, blocks, floors, and notice policies."
-    >
+    <>
+      <PageHeader
+        title="Properties & Hierarchy"
+        subtitle="Configure properties, buildings, blocks, floors, and notice policies."
+      />
       {canWrite && (
         <Panel title="Add New Property" description="Each property has a unique code within your organization.">
           <CreatePropertyForm />
@@ -79,6 +78,6 @@ export default async function PropertiesPage() {
           </div>
         )}
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

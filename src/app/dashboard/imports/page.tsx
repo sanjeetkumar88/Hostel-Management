@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import {
   BulkImportUploadForm,
   CommitImportButton,
@@ -38,12 +38,11 @@ export default async function ImportsPage({
     : null;
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/imports"
-      title="Bulk CSV Migration & Opening Balances"
-      subtitle="Dry-run validation writes to PostgreSQL staging tables before committing live records."
-    >
+    <>
+      <PageHeader
+        title="Bulk CSV Migration & Opening Balances"
+        subtitle="Dry-run validation writes to PostgreSQL staging tables before committing live records."
+      />
       <Panel
         title="Stage Resident CSV Migration (Dry Run)"
         description="Invalid rows are isolated in staging; opening balances post with batch provenance on commit."
@@ -165,6 +164,6 @@ export default async function ImportsPage({
           </div>
         )}
       </Panel>
-    </DashboardShell>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Panel } from "@/components/ui/card";
-import { DashboardShell } from "@/components/ui/dashboard-shell";
+import { PageHeader } from "@/components/ui/dashboard-shell";
 import {
   AddBedForm,
   AddBlockOrFloorForm,
@@ -52,12 +52,11 @@ export default async function PropertyDetailPage({
   );
 
   return (
-    <DashboardShell
-      auth={auth}
-      activePath="/dashboard/properties"
-      title={`${hierarchy.property.name} (${hierarchy.property.code})`}
-      subtitle={hierarchy.property.address}
-    >
+    <>
+      <PageHeader
+        title={`${hierarchy.property.name} (${hierarchy.property.code})`}
+        subtitle={hierarchy.property.address}
+      />
       <div className="flex items-center justify-between">
         <Link href="/dashboard/properties" className="text-xs font-medium text-indigo-600 hover:underline">
           ← Back to Properties
@@ -137,6 +136,6 @@ export default async function PropertyDetailPage({
           ))}
         </div>
       </Panel>
-    </DashboardShell>
+    </>
   );
 }
